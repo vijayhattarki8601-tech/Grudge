@@ -783,6 +783,7 @@ GameObject:
   - component: {fileID: 1450472704}
   - component: {fileID: 1450472703}
   - component: {fileID: 1450472702}
+  - component: {fileID: 1450472709}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -936,6 +937,96 @@ Transform:
   m_Children:
   - {fileID: 1784162881}
   - {fileID: 1737832484}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1450472709
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1450472701}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 175f9ca938bc9f946ad8b0fe0a31080b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HitFlash
+  flashColor: {r: 1, g: 1, b: 1, a: 1}
+  flashTime: 0.06
+--- !u!1 &1589710771
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1589710774}
+  - component: {fileID: 1589710773}
+  - component: {fileID: 1589710772}
+  m_Layer: 0
+  m_Name: GameSystems
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1589710772
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1589710771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ad7cebf608040c42876072ecc7d5a01, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GameManager
+  playerHealth: {fileID: 1450472703}
+  spawner: {fileID: 1589710773}
+--- !u!114 &1589710773
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1589710771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3a4f05668f430a4497ba817546dadd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaveSpawner
+  chaserPrefab: {fileID: 4657016295232809451, guid: 6145595b267800f4d9ec4d33838f13c4, type: 3}
+  gunnerPrefab: {fileID: 8558143101711564799, guid: 7b930d03fef579c4ea9e8775be8b2187, type: 3}
+  waves:
+  - chasers: 4
+    gunners: 0
+  - chasers: 6
+    gunners: 1
+  - chasers: 6
+    gunners: 3
+  - chasers: 8
+    gunners: 4
+  firstWaveDelay: 1.5
+  timeBetweenWaves: 2.5
+  spawnTelegraph: 0.8
+  minDistanceFromPlayer: 6
+  boundX: 13.5
+  boundZ: 8.5
+--- !u!4 &1589710774
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1589710771}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.04642, y: 0, z: 1.7187}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1644746215
@@ -1319,3 +1410,4 @@ SceneRoots:
   - {fileID: 302029050}
   - {fileID: 58020411}
   - {fileID: 1450472708}
+  - {fileID: 1589710774}
