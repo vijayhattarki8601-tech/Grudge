@@ -1023,6 +1023,10 @@ MonoBehaviour:
     gunners: 0
   - chasers: 6
     gunners: 1
+  - chasers: 6
+    gunners: 1
+  - chasers: 6
+    gunners: 1
   firstWaveDelay: 1.5
   timeBetweenWaves: 2.5
   spawnTelegraph: 0.8

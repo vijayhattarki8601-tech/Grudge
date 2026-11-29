@@ -247,7 +247,8 @@ public class GameManager : MonoBehaviour
         if (bannerTimer > 0f && !isOver && (dir == null || dir.CurrentPhase == NemesisDirector.Phase.Waves))
             GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 60 * s), banner, bigStyle);
 
-        if (!isOver && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Incoming) DrawIncoming(dir);
+        bool choosing = UpgradeManager.I != null && UpgradeManager.I.Choosing;
+        if (!isOver && !choosing && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Incoming) DrawIncoming(dir);
         if (!isOver && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Fight && dir.Current != null) DrawBossBar(dir);
         if (isOver) DrawEndScreen(dir);
 
