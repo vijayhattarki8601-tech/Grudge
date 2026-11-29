@@ -1,9 +1,11 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-// GRUDGE - Run state, HUD, Nemesis warning, end screens and restart.
+// GRUDGE - Run state, Nemesis Dossier (start screen), HUD, Nemesis warning,
+// end screens, restart, and game feel (screen shake + hit-stop).
 // The HUD uses Unity's simple OnGUI system so it needs no UI setup.
 public class GameManager : MonoBehaviour
 {
@@ -17,10 +19,14 @@ public class GameManager : MonoBehaviour
     public int Kills { get; private set; }
     public bool Won { get; private set; }
 
+    public bool InDossier { get; private set; } = true;
+
     bool isOver;
+    bool recorded;
+    string dossierMsg = "";
     string banner;
     float bannerTimer;
-    GUIStyle bigStyle, smallStyle, centerStyle, leftStyle;
+    GUIStyle bigStyle, smallStyle, centerStyle, leftStyle, buttonStyle, smallButtonStyle;
 
     // Palette
     static readonly Color UiPanel = new Color32(0x15, 0x18, 0x21, 235);
@@ -36,6 +42,12 @@ public class GameManager : MonoBehaviour
         I = this;
         Enemy.All.Clear();   // static list survives scene reloads, so reset it
         Enemy.OnAnyEnemyDied += HandleEnemyDied;
+
+        // Open on the Nemesis Dossier. Time is paused until the player starts the run.
+        NemesisSave.Load();
+        NemesisSave.TryEvolve();
+        InDossier = true;
+        Time.timeScale = 0f;
     }
 
     void OnDestroy()
@@ -53,11 +65,78 @@ public class GameManager : MonoBehaviour
         }
         if (spawner == null) spawner = FindFirstObjectByType<WaveSpawner>();
 
-        if (playerHealth != null) playerHealth.OnDeath += HandlePlayerDeath;
+        if (playerHealth != null)
+        {
+            playerHealth.OnDeath += HandlePlayerDeath;
+            playerHealth.OnDamaged += _ => { CameraShake.Add(0.45f); HitStop(0.06f); };
+        }
+        SetPlayerEnabled(false);
         if (spawner != null) spawner.OnWaveStarted += w => ShowBanner("WAVE " + w + " / " + spawner.TotalWaves);
     }
 
-    void HandleEnemyDied(Enemy e) { Kills++; }
+    void HandleEnemyDied(Enemy e)
+    {
+        Kills++;
+        if (e is Nemesis) { CameraShake.Add(1f); HitStop(0.25f); }
+        else CameraShake.Add(0.12f);
+    }
+
+    void StartRun()
+    {
+        if (!InDossier) return;
+        InDossier = false;
+        ApplyStolenTricks();
+        SetPlayerEnabled(true);
+        Time.timeScale = 1f;
+    }
+
+    // Tricks stolen from a defeated Nemesis make every future run a little stronger.
+    void ApplyStolenTricks()
+    {
+        if (playerHealth == null) return;
+        var pc = playerHealth.GetComponent<PlayerController>();
+        var ps = playerHealth.GetComponent<PlayerShooter>();
+        foreach (string t in NemesisSave.Data.stolenTricks)
+        {
+            if (t == "Predictor" && ps) ps.bulletSpeed *= 1.15f;
+            else if (t == "Sniper" && ps) ps.damage += 2;
+            else if ((t == "Closer" || t == "DashPunisher") && pc) pc.dashCooldown *= 0.85f;
+            else if (t == "CornerFlusher") playerHealth.AddMax(15, true);
+        }
+    }
+
+    void SetPlayerEnabled(bool on)
+    {
+        if (playerHealth == null) return;
+        var pc = playerHealth.GetComponent<PlayerController>();
+        var ps = playerHealth.GetComponent<PlayerShooter>();
+        if (pc) pc.enabled = on;
+        if (ps) ps.enabled = on;
+    }
+
+    public void HitStop(float seconds)
+    {
+        if (Time.timeScale < 0.99f) return;   // already paused (dossier, upgrade, another hit-stop)
+        StartCoroutine(HitStopRoutine(seconds));
+    }
+
+    IEnumerator HitStopRoutine(float seconds)
+    {
+        Time.timeScale = 0.05f;
+        yield return new WaitForSecondsRealtime(seconds);
+        if (Mathf.Approximately(Time.timeScale, 0.05f)) Time.timeScale = 1f;
+    }
+
+    void RecordRun()
+    {
+        if (recorded) return;
+        recorded = true;
+        NemesisDirector dir = NemesisDirector.I;
+        bool fought = dir != null && (dir.CurrentPhase == NemesisDirector.Phase.Fight || dir.CurrentPhase == NemesisDirector.Phase.Defeated);
+        IReadOnlyList<NemesisTrait> traits = dir != null ? dir.Traits : null;
+        List<string> build = UpgradeManager.I != null ? UpgradeManager.I.Picked : null;
+        NemesisSave.RecordRun(Won, fought, RunTime, PlayProfile.I, LearnedLines(), traits, build);
+    }
 
     void HandlePlayerDeath()
     {
@@ -65,6 +144,7 @@ public class GameManager : MonoBehaviour
         isOver = true;
         Won = false;
         DisablePlayer();
+        RecordRun();
     }
 
     public void Win()
@@ -73,6 +153,7 @@ public class GameManager : MonoBehaviour
         isOver = true;
         Won = true;
         DisablePlayer();
+        RecordRun();
     }
 
     void DisablePlayer()
@@ -96,6 +177,8 @@ public class GameManager : MonoBehaviour
         if (bannerTimer > 0f) bannerTimer -= Time.deltaTime;
 
         var kb = Keyboard.current;
+        if (InDossier && kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+            StartRun();
         if (isOver && kb != null && kb.rKey.wasPressedThisFrame)
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
@@ -112,6 +195,8 @@ public class GameManager : MonoBehaviour
         smallStyle.normal.textColor = UiText;
         centerStyle = new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleCenter };
         leftStyle = new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleLeft };
+        buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(17 * s), fontStyle = FontStyle.Bold };
+        smallButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(12 * s) };
     }
 
     void DrawRect(Rect r, Color c)
@@ -135,6 +220,12 @@ public class GameManager : MonoBehaviour
         if (bigStyle == null) BuildStyles();
         float s = S;
         NemesisDirector dir = NemesisDirector.I;
+
+        if (InDossier)
+        {
+            DrawDossier();
+            return;
+        }
 
         // HP bar (top left)
         if (playerHealth != null)
@@ -198,7 +289,7 @@ public class GameManager : MonoBehaviour
 
         var names = new List<string>();
         foreach (NemesisTrait t in dir.Traits) names.Add(NemesisDirector.TraitName(t));
-        Label(new Rect(0, bar.yMax + 2 * s, Screen.width, 22 * s), "GRUDGE  ·  " + string.Join("  ·  ", names), centerStyle, NemesisViolet);
+        Label(new Rect(0, bar.yMax + 2 * s, Screen.width, 22 * s), "GRUDGE (Rank " + dir.Current.Rank + ")  ·  " + string.Join("  ·  ", names), centerStyle, NemesisViolet);
     }
 
     void DrawEndScreen(NemesisDirector dir)
@@ -212,13 +303,14 @@ public class GameManager : MonoBehaviour
         if (Won)
         {
             title = "GRUDGE DEFEATED";
-            subtitle = "It will remember this.";
+            string stolen = NemesisSave.Data.lastStolen;
+            subtitle = string.IsNullOrEmpty(stolen) ? "It will remember this." : "You stole a trick: " + NemesisSave.TrickPerk(stolen);
             titleColor = UiAccent;
         }
         else if (foughtNemesis)
         {
             title = "GRUDGE WINS";
-            subtitle = "It ranks up. It remembers you.";
+            subtitle = "It ranks up to Rank " + NemesisSave.Data.rank + ". It remembers you.";
             titleColor = NemesisViolet;
         }
         else
@@ -245,7 +337,91 @@ public class GameManager : MonoBehaviour
                 Label(new Rect(panel.x + 18 * s, panel.y + 6 * s + rowH * (i + 1.1f), w - 36 * s, rowH), "•  " + lines[i], leftStyle, UiText);
         }
 
-        Label(new Rect(0, Screen.height - 50 * s, Screen.width, 26 * s), "Press R to play again", centerStyle, UiHighlight);
+        Label(new Rect(0, Screen.height - 50 * s, Screen.width, 26 * s), "Press R to see your Nemesis Dossier and play again", centerStyle, UiHighlight);
+    }
+
+    // ================= NEMESIS DOSSIER (start screen) =================
+    void DrawDossier()
+    {
+        float s = S;
+        NemesisSaveData d = NemesisSave.Data;
+        DrawRect(new Rect(0, 0, Screen.width, Screen.height), new Color(0.03f, 0.04f, 0.06f, 0.92f));
+
+        float w = 620 * s, x = (Screen.width - w) / 2f, y = 22 * s, row = 22 * s;
+        Label(new Rect(0, y, Screen.width, 44 * s), "NEMESIS DOSSIER", bigStyle, NemesisViolet);
+        y += 44 * s;
+
+        if (d.runs == 0)
+        {
+            Label(new Rect(0, y, Screen.width, row), "GRUDGE hasn't met you yet.", centerStyle, UiText);
+            Label(new Rect(0, y + row, Screen.width, row), "Survive the waves. While you fight, it studies how you move.", centerStyle, UiDim);
+            Label(new Rect(0, y + row * 2, Screen.width, row), "Then it comes for you, built to beat YOUR habits.", centerStyle, UiDim);
+            y += row * 3.6f;
+        }
+        else
+        {
+            Label(new Rect(0, y, Screen.width, row), "GRUDGE  ·  Rank " + d.rank + (d.hardened ? "  ·  Hardened" : ""), centerStyle, UiText);
+            Label(new Rect(0, y + row, Screen.width, row), "It has beaten you " + d.beatYou + "x  ·  You have beaten it " + d.youBeatIt + "x  ·  Runs " + d.runs, centerStyle, UiDim);
+            y += row * 2.4f;
+
+            // Overnight evolution: the D1 hook
+            if (NemesisSave.EvolvedToday)
+            {
+                Rect box = new Rect(x, y, w, row * 3.2f);
+                DrawRect(box, new Color(0.69f, 0.30f, 1f, 0.18f));
+                Label(new Rect(x + 14 * s, y + 4 * s, w - 28 * s, row), "OVERNIGHT, IT EVOLVED: " + d.evolvedTonight, leftStyle, UiDanger);
+                Label(new Rect(x + 14 * s, y + row * 1.1f, w - 28 * s, row * 2f), d.evolvedReason, smallStyle, UiText);
+                y += row * 3.6f;
+            }
+
+            // What it learned last time
+            if (d.lastLearnedLines.Count > 0)
+            {
+                int n = Mathf.Min(4, d.lastLearnedLines.Count);
+                Rect panel = new Rect(x, y, w, row * (n + 1.4f));
+                DrawRect(panel, UiPanel);
+                Label(new Rect(x + 14 * s, y + 4 * s, w, row), "WHAT IT LEARNED LAST RUN", leftStyle, NemesisViolet);
+                for (int i = 0; i < n; i++)
+                    Label(new Rect(x + 14 * s, y + 4 * s + row * (i + 1), w - 28 * s, row), "•  " + d.lastLearnedLines[i], leftStyle, UiText);
+                y += panel.height + 8 * s;
+            }
+
+            if (d.stolenTricks.Count > 0)
+            {
+                var perks = new List<string>();
+                foreach (string t in d.stolenTricks) perks.Add(NemesisSave.TrickPerk(t));
+                Label(new Rect(x, y, w, row * 2f), "Your stolen tricks: " + string.Join("  ·  ", perks), smallStyle, UiAccent);
+                y += row * 2f;
+            }
+            if (d.lastBuild.Count > 0)
+            {
+                Label(new Rect(x, y, w, row), "Your last build: " + string.Join(", ", d.lastBuild), leftStyle, UiDim);
+                y += row * 1.2f;
+            }
+        }
+
+        // Buttons
+        float bw = 260 * s, bh = 44 * s, by = Mathf.Max(y + 10 * s, Screen.height - 150 * s);
+        if (GUI.Button(new Rect((Screen.width - bw) / 2f, by, bw, bh), "START RUN  (Enter)", buttonStyle)) StartRun();
+
+        float sw = 260 * s, sh = 30 * s;
+        if (d.runs > 0)
+        {
+            if (GUI.Button(new Rect((Screen.width - sw) / 2f, by + bh + 10 * s, sw, sh), "Simulate next day  >>", smallButtonStyle))
+            {
+                NemesisSave.SimulateNextDay();
+                dossierMsg = NemesisSave.EvolvedToday ? "" : "Nothing new to learn yet. Play a run, then simulate the next day.";
+            }
+            string hint = string.IsNullOrEmpty(dossierMsg) ? "For reviewers: skips to tomorrow so you can see your Nemesis evolve overnight." : dossierMsg;
+            Label(new Rect(0, by + bh + sh + 12 * s, Screen.width, row), hint, centerStyle, string.IsNullOrEmpty(dossierMsg) ? UiDim : UiHighlight);
+        }
+        if (GUI.Button(new Rect(Screen.width - 110 * s, Screen.height - 34 * s, 96 * s, 24 * s), "Reset save", smallButtonStyle))
+        {
+            NemesisSave.ResetAll();
+            dossierMsg = "";
+        }
+
+        Label(new Rect(16 * s, Screen.height - 30 * s, 600 * s, 24 * s), "WASD move · Mouse aim · Hold left-click shoot · Space dash", smallStyle, UiDim);
     }
 
     List<string> LearnedLines()
@@ -255,7 +431,7 @@ public class GameManager : MonoBehaviour
         if (p == null || p.TrackedTime < 5f) return lines;
 
         if (p.TurnsObserved >= 8)
-            lines.Add("When you changed direction, it guessed which way " + NemesisDirector.Pct(p.TurnPredictability) + " of the time (random guessing: 13%)");
+            lines.Add("It predicted your turns " + NemesisDirector.Pct(p.TurnPredictability) + " of the time (random: 13%)");
         if (p.TotalDashes >= 3)
             lines.Add("You dashed " + PlayProfile.DashNames[p.FavoriteDashDir] + " " + NemesisDirector.Pct(p.FavoriteDashShare) + " of the time (" + p.TotalDashes + " dashes)");
         if (p.FavoriteCornerShare >= 0.05f)

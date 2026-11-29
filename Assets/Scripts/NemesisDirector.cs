@@ -51,7 +51,7 @@ public class NemesisDirector : MonoBehaviour
         Destroy(marker);
 
         Current = Instantiate(nemesisPrefab, spawnPoint, Quaternion.identity);
-        Current.Setup(Traits);
+        Current.Setup(Traits, NemesisSave.Data.rank, NemesisSave.Data.hardened);
         Current.Health.OnDeath += () =>
         {
             CurrentPhase = Phase.Defeated;
@@ -77,6 +77,13 @@ public class NemesisDirector : MonoBehaviour
         {
             Traits.Add(NemesisTrait.CornerFlusher);
             TraitReasons.Add("You hid in the " + PlayProfile.CornerNames[p.FavoriteCorner] + " corner " + Pct(p.FavoriteCornerShare) + " of the time");
+        }
+
+        // Learned overnight (saved between sessions)
+        if (NemesisSave.HasTrait("DashPunisher"))
+        {
+            Traits.Add(NemesisTrait.DashPunisher);
+            TraitReasons.Add("Learned overnight: you dash a lot, so it fires where you'll land");
         }
 
         // Range counter: always one of the two

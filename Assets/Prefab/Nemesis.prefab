@@ -220,8 +220,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5beec2fbf45017f49b49c15c870dcefd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Health
-  maxHP: 500
+  maxHP: 700
   isPlayer: 0
+  invulnAfterHit: 0.6
 --- !u!114 &2353208785367359428
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -239,15 +240,19 @@ MonoBehaviour:
   bulletPrefab: {fileID: -3510167109713889088, guid: 93908bf8110045b43800564e68112749, type: 3}
   dangerZonePrefab: {fileID: 1984069687032978763, guid: b4792c4d5ce2ae741993ab9e4d98413c, type: 3}
   moveSpeed: 3.2
-  fireInterval: 1.5
+  fireInterval: 1.2
   telegraphTime: 0.45
-  burstCount: 3
+  burstCount: 4
   burstGap: 0.12
   bulletSpeed: 13
-  bulletDamage: 12
+  bulletDamage: 15
   contactDamage: 20
   showPredictionGhost: 1
   bombInterval: 4.5
+  punishCooldown: 1.2
+  punishBulletSpeedMult: 1.6
+  hpPerRank: 0.12
+  hardenedBonus: 0.25
   chargeInterval: 4
   chargeWindup: 0.6
   chargeSpeed: 18

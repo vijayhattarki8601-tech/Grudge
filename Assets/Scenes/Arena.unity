@@ -355,6 +355,7 @@ GameObject:
   - component: {fileID: 330585545}
   - component: {fileID: 330585544}
   - component: {fileID: 330585547}
+  - component: {fileID: 330585548}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -480,6 +481,20 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &330585548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330585543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11bdf38dc2e5a5745b4b0fe66d3a158f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraShake
+  maxOffset: 0.6
+  recovery: 2.5
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
@@ -821,6 +836,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Health
   maxHP: 100
   isPlayer: 0
+  invulnAfterHit: 0.6
 --- !u!114 &1450472704
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -966,6 +982,7 @@ GameObject:
   - component: {fileID: 1589710772}
   - component: {fileID: 1589710776}
   - component: {fileID: 1589710775}
+  - component: {fileID: 1589710777}
   m_Layer: 0
   m_Name: GameSystems
   m_TagString: Untagged
@@ -1059,6 +1076,18 @@ MonoBehaviour:
   sampleInterval: 0.2
   cornerX: 9
   cornerZ: 5
+--- !u!114 &1589710777
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1589710771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a8066ec87bbbe8746bfd712ee8571a4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeManager
 --- !u!1 &1644746215
 GameObject:
   m_ObjectHideFlags: 0

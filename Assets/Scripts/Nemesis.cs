@@ -10,6 +10,8 @@ public enum NemesisTrait { Predictor, CornerFlusher, Closer, Sniper, DashPunishe
 //  Corner Flusher:      bombs your favourite corner and your predicted position.
 //  Closer:              if you kept your distance, it winds up and charges you.
 //  Sniper:              if you fought up close, it keeps away and fires faster.
+//  Dash Punisher:       learned OVERNIGHT if you dash a lot. When you dash, it fires
+//                       at the spot where your dash will land.
 public class Nemesis : Enemy
 {
     public Bullet bulletPrefab;
@@ -29,6 +31,14 @@ public class Nemesis : Enemy
     [Header("Corner Flusher")]
     public float bombInterval = 4.5f;
 
+    [Header("Dash Punisher")]
+    public float punishCooldown = 1.2f;
+    public float punishBulletSpeedMult = 1.6f;
+
+    [Header("Rank scaling")]
+    public float hpPerRank = 0.12f;      // +12% health per rank above 1
+    public float hardenedBonus = 0.25f;  // +25% health if it trained overnight
+
     [Header("Closer")]
     public float chargeInterval = 4f;
     public float chargeWindup = 0.6f;
@@ -45,16 +55,24 @@ public class Nemesis : Enemy
     bool windingUp, charging;
     float windupTime, chargeTime, nextContactTime;
     Vector3 chargeDir, baseScale;
+    PlayerController pc;
+    float nextPunishTime;
+    public int Rank { get; private set; } = 1;
 
-    public void Setup(List<NemesisTrait> chosen)
+    public void Setup(List<NemesisTrait> chosen, int rank, bool hardened)
     {
         traits.Clear();
         traits.AddRange(chosen);
+        Rank = Mathf.Max(1, rank);
         if (Has(NemesisTrait.Sniper))
         {
             fireInterval *= 0.75f;
             bulletSpeed *= 1.2f;
         }
+
+        float mult = 1f + hpPerRank * (Rank - 1);
+        if (hardened) mult *= 1f + hardenedBonus;
+        health.SetMax(Mathf.RoundToInt(health.maxHP * mult));
     }
 
     protected override void Start()
@@ -64,6 +82,43 @@ public class Nemesis : Enemy
         fireTimer = 1.5f;
         bombTimer = 2.5f;
         chargeTimer = 3f;
+        if (player != null) pc = player.GetComponent<PlayerController>();
+        if (pc != null) pc.OnDash += OnPlayerDash;
+    }
+
+    void OnDestroy()
+    {
+        if (pc != null) pc.OnDash -= OnPlayerDash;
+    }
+
+    // --- Dash Punisher: fire at where the dash will LAND, timed to arrive just after the dash ends
+    void OnPlayerDash(Vector3 dir)
+    {
+        if (!Has(NemesisTrait.DashPunisher) || !CanAct || Time.time < nextPunishTime || bulletPrefab == null) return;
+        nextPunishTime = Time.time + punishCooldown;
+        StartCoroutine(Punish(dir));
+    }
+
+    IEnumerator Punish(Vector3 dir)
+    {
+        Vector3 landing = player.position + dir * pc.dashSpeed * pc.dashDuration;
+        landing.x = Mathf.Clamp(landing.x, -14.3f, 14.3f);
+        landing.z = Mathf.Clamp(landing.z, -9.3f, 9.3f);
+        SpawnGhost(landing);
+
+        Vector3 origin = new Vector3(transform.position.x, 1f, transform.position.z);
+        float speed = bulletSpeed * punishBulletSpeedMult;
+        float travel = Vector3.Distance(origin, landing) / speed;
+        float wait = Mathf.Max(0f, pc.dashDuration + 0.05f - travel);
+        if (wait > 0f) yield return new WaitForSeconds(wait);
+        if (!CanAct) yield break;
+
+        Vector3 d = landing - origin;
+        d.y = 0f;
+        if (d.sqrMagnitude < 0.01f) yield break;
+        d.Normalize();
+        Bullet b = Instantiate(bulletPrefab, origin + d * 1.2f, Quaternion.LookRotation(d));
+        b.Init(speed, bulletDamage, false);
     }
 
     void Update()
