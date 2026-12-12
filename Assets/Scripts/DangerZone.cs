@@ -9,6 +9,8 @@ public class DangerZone : MonoBehaviour
     public float radius = 2.2f;
     public int damage = 20;
 
+    public static System.Action OnExploded;   // used for sound
+
     float t;
     bool exploded;
     Transform player;
@@ -46,6 +48,7 @@ public class DangerZone : MonoBehaviour
         exploded = true;
         t = 0f;
         SetSize(1.15f);
+        OnExploded?.Invoke();
         if (GameManager.IsOver || player == null || playerHealth == null) return;
 
         Vector3 d = player.position - transform.position;

@@ -178,6 +178,38 @@ public class PlayProfile : MonoBehaviour
         return pos;
     }
 
+    // The model's SECOND guess: same roll-forward, but the first step skips the most likely
+    // direction. The Nemesis fires one bullet here so a player who dodges "the other way" can still be caught.
+    public Vector3 PredictPositionAlt(float secondsAhead)
+    {
+        if (player == null) return Vector3.zero;
+
+        Vector3 pos = player.position;
+        int a = prev2, b = prev1;
+        int current = Quantize(pc.MoveInput);
+        if (current != b) { a = b; b = current; }
+
+        int top = PredictNext(a, b, -1);
+        if (top < 0) top = b;
+        float t = 0f;
+        bool first = true;
+        while (t < secondsAhead)
+        {
+            float step = Mathf.Min(sampleInterval, secondsAhead - t);
+            int next = first ? PredictNext(a, b, top) : PredictNext(a, b, -1);
+            if (next < 0) next = b;
+            first = false;
+            pos += DirToVec(next) * pc.moveSpeed * step;
+            a = b;
+            b = next;
+            t += step;
+        }
+
+        pos.x = Mathf.Clamp(pos.x, -14.3f, 14.3f);
+        pos.z = Mathf.Clamp(pos.z, -9.3f, 9.3f);
+        return pos;
+    }
+
     // ---- Readable stats for the Nemesis and the dossier
     public float StepPredictability => steps > 0 ? stepsPredicted / (float)steps : 0f;
     public float TurnPredictability => turns > 0 ? turnsPredicted / (float)turns : 0f;

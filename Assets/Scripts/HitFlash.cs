@@ -9,6 +9,7 @@ public class HitFlash : MonoBehaviour
     public float flashTime = 0.06f;
 
     static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");   // voxel models use a texture, so flash emission too
 
     Renderer[] rends;
     MaterialPropertyBlock mpb;
@@ -16,15 +17,25 @@ public class HitFlash : MonoBehaviour
 
     void Awake()
     {
-        rends = GetComponentsInChildren<Renderer>();
         mpb = new MaterialPropertyBlock();
         GetComponent<Health>().OnDamaged += _ => Flash();
     }
 
+    // Found on the first flash, so a VoxelSkin (built in its own object) is included.
+    void FindRenderers()
+    {
+        var list = new System.Collections.Generic.List<Renderer>(GetComponentsInChildren<Renderer>());
+        VoxelSkin skin = GetComponent<VoxelSkin>();
+        if (skin != null && skin.enabled) list.AddRange(skin.Renderers);
+        rends = list.ToArray();
+    }
+
     public void Flash()
     {
+        if (rends == null) FindRenderers();
         timer = flashTime;
         mpb.SetColor(BaseColorId, flashColor);
+        mpb.SetColor(EmissionId, flashColor);
         foreach (var r in rends) if (r) r.SetPropertyBlock(mpb);
     }
 

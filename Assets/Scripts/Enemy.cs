@@ -36,6 +36,15 @@ public class Enemy : MonoBehaviour
         }
     }
 
+    // Plays the attack pose on the voxel model, if this enemy has one.
+    VoxelSkin skinAnim;
+    bool skinLooked;
+    protected void PlayAttackAnim()
+    {
+        if (!skinLooked) { skinAnim = GetComponent<VoxelSkin>(); skinLooked = true; }
+        if (skinAnim != null) skinAnim.Attack();
+    }
+
     protected bool CanAct => player != null && !GameManager.IsOver;
 
     protected Vector3 FlatDirTo(Vector3 target)

@@ -28,6 +28,32 @@ public class Nemesis : Enemy
     public int contactDamage = 20;
     public bool showPredictionGhost = true;
 
+    [Header("Threat (playtest fix: the Nemesis barely landed hits)")]
+    [Tooltip("Burst covers 3 spots: the model's best guess, its second guess, and where you are now.")]
+    public bool bracketShots = true;
+    [Tooltip("For every second you go without getting hit, it fires this much faster.")]
+    public float pressurePerSecond = 0.06f;
+    [Tooltip("Cap on that speed-up (1.6 = 60% faster). Resets the moment you take damage.")]
+    public float maxPressure = 1.6f;
+    [Tooltip("Extra fire rate per rank above 1 (0.08 = 8% faster per rank).")]
+    public float fireRatePerRank = 0.08f;
+
+    [Header("Gada slam (replaces the bullet bursts)")]
+    [Tooltip("How far each floor crack runs (m). Stops at the walls.")]
+    public float crackLength = 12f;
+    [Tooltip("How fast the crack races across the floor (m/s).")]
+    public float crackSpeed = 20f;
+    public int crackDamage = 15;
+    [Tooltip("Half the width of the crack that can hit you (m).")]
+    public float crackHalfWidth = 0.7f;
+    [Tooltip("How far in front of Duryodhana the gada hits the floor (m).")]
+    public float slamReach = 2f;
+    [Tooltip("Below half HP, each crack splits in two at its end.")]
+    public bool forkWhenEnraged = true;
+    [Tooltip("Closer: when the charge ends, cracks burst out all around him.")]
+    public int ringCracks = 6;
+    public float ringLength = 4.5f;
+
     [Header("Corner Flusher")]
     public float bombInterval = 4.5f;
 
@@ -57,6 +83,10 @@ public class Nemesis : Enemy
     Vector3 chargeDir, baseScale;
     PlayerController pc;
     float nextPunishTime;
+    float lastPlayerHitTime;
+    readonly List<GadaCrack> pendingCracks = new List<GadaCrack>();
+    Vector3 slamFacing;
+    public float Pressure => Mathf.Min(maxPressure, 1f + pressurePerSecond * (Time.time - lastPlayerHitTime));
     public int Rank { get; private set; } = 1;
 
     public void Setup(List<NemesisTrait> chosen, int rank, bool hardened)
@@ -84,17 +114,23 @@ public class Nemesis : Enemy
         chargeTimer = 3f;
         if (player != null) pc = player.GetComponent<PlayerController>();
         if (pc != null) pc.OnDash += OnPlayerDash;
+        lastPlayerHitTime = Time.time;
+        if (playerHealth != null) playerHealth.OnDamaged += OnPlayerDamaged;
     }
 
     void OnDestroy()
     {
+        CancelPendingSlam();
         if (pc != null) pc.OnDash -= OnPlayerDash;
+        if (playerHealth != null) playerHealth.OnDamaged -= OnPlayerDamaged;
     }
+
+    void OnPlayerDamaged(int amount) { lastPlayerHitTime = Time.time; }
 
     // --- Dash Punisher: fire at where the dash will LAND, timed to arrive just after the dash ends
     void OnPlayerDash(Vector3 dir)
     {
-        if (!Has(NemesisTrait.DashPunisher) || !CanAct || Time.time < nextPunishTime || bulletPrefab == null) return;
+        if (!Has(NemesisTrait.DashPunisher) || !CanAct || Time.time < nextPunishTime) return;
         nextPunishTime = Time.time + punishCooldown;
         StartCoroutine(Punish(dir));
     }
@@ -106,8 +142,11 @@ public class Nemesis : Enemy
         landing.z = Mathf.Clamp(landing.z, -9.3f, 9.3f);
         SpawnGhost(landing);
 
-        Vector3 origin = new Vector3(transform.position.x, 1f, transform.position.z);
-        float speed = bulletSpeed * punishBulletSpeedMult;
+        Vector3 facing = FlatDirTo(landing);
+        if (facing.sqrMagnitude < 0.01f) yield break;
+        facing.Normalize();
+        Vector3 origin = SlamOrigin(facing);
+        float speed = crackSpeed * punishBulletSpeedMult;
         float travel = Vector3.Distance(origin, landing) / speed;
         float wait = Mathf.Max(0f, pc.dashDuration + 0.05f - travel);
         if (wait > 0f) yield return new WaitForSeconds(wait);
@@ -116,9 +155,9 @@ public class Nemesis : Enemy
         Vector3 d = landing - origin;
         d.y = 0f;
         if (d.sqrMagnitude < 0.01f) yield break;
-        d.Normalize();
-        Bullet b = Instantiate(bulletPrefab, origin + d * 1.2f, Quaternion.LookRotation(d));
-        b.Init(speed, bulletDamage, false);
+        GadaCrack.Create(origin, d, d.magnitude + 2f, speed, crackDamage, crackHalfWidth, this, false, false).Release();
+        PlayAttackAnim();
+        GadaCrack.OnSlam?.Invoke();
     }
 
     void Update()
@@ -127,6 +166,7 @@ public class Nemesis : Enemy
 
         bool enraged = health.HP < health.maxHP * 0.5f;
         float rate = enraged ? 1.35f : 1f;
+        float fireRate = rate * Pressure * (1f + fireRatePerRank * (Rank - 1));
 
         Vector3 to = FlatDirTo(player.position);
         float dist = to.magnitude;
@@ -137,7 +177,11 @@ public class Nemesis : Enemy
         {
             transform.position += chargeDir * chargeSpeed * Time.deltaTime;
             chargeTime -= Time.deltaTime;
-            if (chargeTime <= 0f) charging = false;
+            if (chargeTime <= 0f)
+            {
+                charging = false;
+                RingSlam(enraged);
+            }
             ClampToArena();
             TryContact(dist);
             return;
@@ -169,31 +213,41 @@ public class Nemesis : Enemy
             if (chargeTimer <= 0f)
             {
                 chargeTimer = chargeInterval;
+                CancelPendingSlam();
+                transform.localScale = baseScale;
                 windingUp = true;
                 windupTime = chargeWindup;
                 return;
             }
         }
 
-        // --- Movement: hold a preferred range, strafe when there
+        bool slamWindup = fireTimer <= telegraphTime;
+
+        // --- Movement: hold a preferred range, strafe when there (stands still while raising the gada)
         float preferred = Has(NemesisTrait.Closer) ? 4f : Has(NemesisTrait.Sniper) ? 9.5f : 6.5f;
         Vector3 move;
         if (dist > preferred + 1f) move = toN;
         else if (dist < preferred - 1f) move = -toN;
         else move = Vector3.Cross(Vector3.up, toN) * strafeSign;
-        transform.position += move * moveSpeed * Time.deltaTime;
-        transform.rotation = Quaternion.LookRotation(toN);
+        if (!slamWindup)
+        {
+            transform.position += move * moveSpeed * Time.deltaTime;
+            transform.rotation = Quaternion.LookRotation(toN);
+        }
+        else if (slamFacing.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(slamFacing);
         ClampToArena();
         TryContact(dist);
 
-        // --- Predicted bursts (Predictor)
-        fireTimer -= Time.deltaTime * rate;
-        transform.localScale = fireTimer <= telegraphTime ? baseScale * 1.12f : baseScale;
+        // --- Gada slam (Predictor): raise the gada, show where the cracks will run, then slam
+        fireTimer -= Time.deltaTime * fireRate;
+        bool raising = fireTimer <= telegraphTime;
+        transform.localScale = raising ? baseScale * 1.12f : baseScale;
+        if (raising && pendingCracks.Count == 0) PlanSlam(Mathf.Max(0f, fireTimer) / Mathf.Max(0.01f, fireRate), enraged);
         if (fireTimer <= 0f)
         {
             fireTimer = fireInterval;
             if (Random.value < 0.35f) strafeSign = -strafeSign;
-            StartCoroutine(Burst());
+            Slam();
         }
 
         // --- Bombs (Corner Flusher)
@@ -217,31 +271,85 @@ public class Nemesis : Enemy
         }
     }
 
-    IEnumerator Burst()
+    Vector3 SlamOrigin(Vector3 facing)
     {
-        for (int i = 0; i < burstCount; i++)
+        Vector3 o = transform.position + facing * slamReach;
+        o.y = 0f;
+        return o;
+    }
+
+    // Decide where the cracks will run and show the warning lines. One line per burstCount:
+    // the model's best guess, its second guess, and where you are now (bracketShots).
+    void PlanSlam(float secondsToSlam, bool enraged)
+    {
+        CancelPendingSlam();
+        PlayProfile p = PlayProfile.I;
+        Vector3 toPlayer = FlatDirTo(player.position);
+        slamFacing = toPlayer.sqrMagnitude > 0.01f ? toPlayer.normalized : transform.forward;
+        Vector3 origin = SlamOrigin(slamFacing);
+
+        int lines = Mathf.Clamp(burstCount, 1, 5);
+        var used = new List<Vector3>();
+        for (int i = 0; i < lines; i++)
         {
-            if (!CanAct || bulletPrefab == null) yield break;
+            float travel = secondsToSlam + Vector3.Distance(origin, player.position) / Mathf.Max(1f, crackSpeed);
+            Vector3 target;
+            if (p == null) target = player.position;
+            else if (!bracketShots) target = p.PredictPosition(travel);
+            else
+            {
+                int slot = i % 3;
+                target = slot == 0 ? p.PredictPosition(travel) : slot == 1 ? p.PredictPositionAlt(travel) : player.position;
+            }
+            Vector3 d = target - origin;
+            d.y = 0f;
+            if (d.sqrMagnitude < 0.01f) d = slamFacing;
+            d.Normalize();
+            // Keep the lines apart so three cracks never stack into one
+            foreach (Vector3 u in used)
+                if (Vector3.Angle(u, d) < 9f) d = Quaternion.Euler(0f, (i % 2 == 0 ? 1f : -1f) * 14f, 0f) * d;
+            used.Add(d);
 
-            Vector3 origin = new Vector3(transform.position.x, 1f, transform.position.z);
-            float travel = Vector3.Distance(origin, player.position) / bulletSpeed;
-            Vector3 target = PlayProfile.I != null ? PlayProfile.I.PredictPosition(travel) : player.position;
-
-            Vector3 dir = target - origin;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
-            dir.Normalize();
-
-            Bullet b = Instantiate(bulletPrefab, origin + dir * 1.2f, Quaternion.LookRotation(dir));
-            b.Init(bulletSpeed, bulletDamage, false);
-
+            pendingCracks.Add(GadaCrack.Create(origin, d, crackLength, crackSpeed, crackDamage, crackHalfWidth, this, true, enraged && forkWhenEnraged));
             if (showPredictionGhost && i == 0) SpawnGhost(target);
-            yield return new WaitForSeconds(burstGap);
         }
+    }
+
+    void Slam()
+    {
+        if (pendingCracks.Count == 0) PlanSlam(0f, health.HP < health.maxHP * 0.5f);
+        foreach (GadaCrack c in pendingCracks) if (c != null) c.Release();
+        pendingCracks.Clear();
+        slamFacing = Vector3.zero;
+        PlayAttackAnim();
+        CameraShake.Add(0.45f);
+        GadaCrack.OnSlam?.Invoke();
+    }
+
+    void CancelPendingSlam()
+    {
+        foreach (GadaCrack c in pendingCracks) if (c != null) c.Cancel();
+        pendingCracks.Clear();
+    }
+
+    // Closer: the charge ends with the gada hitting the floor, cracks bursting out all around
+    void RingSlam(bool enraged)
+    {
+        int n = Mathf.Max(3, ringCracks);
+        float offset = Random.Range(0f, 360f / n);
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 d = Quaternion.Euler(0f, offset + i * 360f / n, 0f) * Vector3.forward;
+            GadaCrack.Create(transform.position, d, ringLength, crackSpeed, crackDamage, crackHalfWidth, this, false, false).Release();
+        }
+        PlayAttackAnim();
+        CameraShake.Add(0.6f);
+        GadaCrack.OnSlam?.Invoke();
     }
 
     void DropBombs()
     {
+        PlayAttackAnim();
         if (dangerZonePrefab == null) return;
         PlayProfile p = PlayProfile.I;
 

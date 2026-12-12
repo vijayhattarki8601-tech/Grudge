@@ -105,6 +105,7 @@ GameObject:
   - component: {fileID: 6420210325199994866}
   - component: {fileID: 2353208785367359428}
   - component: {fileID: 3960075147037938398}
+  - component: {fileID: 1681962686053100706}
   m_Layer: 0
   m_Name: Nemesis
   m_TagString: Untagged
@@ -239,15 +240,19 @@ MonoBehaviour:
   boundZ: 9.4
   bulletPrefab: {fileID: -3510167109713889088, guid: 93908bf8110045b43800564e68112749, type: 3}
   dangerZonePrefab: {fileID: 1984069687032978763, guid: b4792c4d5ce2ae741993ab9e4d98413c, type: 3}
-  moveSpeed: 3.2
-  fireInterval: 1.2
-  telegraphTime: 0.45
-  burstCount: 4
+  moveSpeed: 2
+  fireInterval: 1.6
+  telegraphTime: 0.6
+  burstCount: 1
   burstGap: 0.12
   bulletSpeed: 13
-  bulletDamage: 15
+  bulletDamage: 10
   contactDamage: 20
   showPredictionGhost: 1
+  bracketShots: 1
+  pressurePerSecond: 0.06
+  maxPressure: 1.6
+  fireRatePerRank: 0.08
   bombInterval: 4.5
   punishCooldown: 1.2
   punishBulletSpeedMult: 1.6
@@ -271,3 +276,30 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HitFlash
   flashColor: {r: 1, g: 1, b: 1, a: 1}
   flashTime: 0.06
+--- !u!114 &1681962686053100706
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7171943055809365963}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d400160b2a0eb4458c89f176519c5cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VoxelSkin
+  model: Duryodhana
+  height: 3.2
+  groundY: 0
+  hidePrimitives: 1
+  style: 0
+  turnSpeed: 900
+  strideDegrees: 35
+  stepsPerMetre: 1.1
+  bobHeight: 0.04
+  maxLegTwist: 70
+  aimHold: 0.45
+  attackTime: 0.28
+  handArrowModel: 
+  fullCycleMinInterval: 0.3
+  quiverEveryNShots: 4

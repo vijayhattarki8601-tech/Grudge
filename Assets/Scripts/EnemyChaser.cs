@@ -29,6 +29,7 @@ public class EnemyChaser : Enemy
         {
             nextHitTime = Time.time + contactCooldown;
             if (playerHealth != null) playerHealth.TakeDamage(contactDamage);
+            PlayAttackAnim();
         }
     }
 }

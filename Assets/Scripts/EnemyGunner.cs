@@ -1,6 +1,7 @@
 using UnityEngine;
 
 // GRUDGE - Keeps its distance, strafes, and fires at where the player IS.
+// Touching it also hurts a little (lighter than a Chaser), so every enemy has a cost on contact.
 // (It does NOT predict movement. That is the Nemesis's special power, so the
 //  contrast teaches the player what "being read" feels like.)
 public class EnemyGunner : Enemy
@@ -13,7 +14,13 @@ public class EnemyGunner : Enemy
     public float bulletSpeed = 11f;
     public int damage = 10;
 
+    [Header("Contact damage (playtest fix, 9 Dec)")]
+    public int contactDamage = 5;
+    public float contactRange = 1.2f;
+    public float contactCooldown = 0.8f;
+
     float fireTimer;
+    float nextContactTime;
     float strafeSign;
     Vector3 baseScale;
 
@@ -47,6 +54,13 @@ public class EnemyGunner : Enemy
         transform.rotation = Quaternion.LookRotation(toN);
         ClampToArena();
 
+        // Contact damage: lighter than a Chaser's, because shooting is the Gunner's real attack
+        if (dist < contactRange && Time.time >= nextContactTime)
+        {
+            nextContactTime = Time.time + contactCooldown;
+            if (playerHealth != null) playerHealth.TakeDamage(contactDamage);
+        }
+
         // Fire with a short telegraph (the gunner swells up)
         fireTimer -= Time.deltaTime;
         transform.localScale = fireTimer <= telegraphTime ? baseScale * 1.2f : baseScale;
@@ -65,5 +79,6 @@ public class EnemyGunner : Enemy
         Vector3 spawn = transform.position + dir * 0.9f;
         Bullet b = Instantiate(bulletPrefab, spawn, Quaternion.LookRotation(dir));
         b.Init(bulletSpeed, damage, false);
+        PlayAttackAnim();
     }
 }

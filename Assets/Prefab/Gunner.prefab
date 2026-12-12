@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 8213981656357653243}
   - component: {fileID: 6325187027771960198}
   - component: {fileID: 8558143101711564799}
+  - component: {fileID: 5488154754597791923}
   m_Layer: 0
   m_Name: Gunner
   m_TagString: Untagged
@@ -129,6 +130,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Health
   maxHP: 30
   isPlayer: 0
+  invulnAfterHit: 0.6
 --- !u!114 &6325187027771960198
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -164,3 +166,33 @@ MonoBehaviour:
   telegraphTime: 0.35
   bulletSpeed: 11
   damage: 10
+  contactDamage: 5
+  contactRange: 1.2
+  contactCooldown: 0.8
+--- !u!114 &5488154754597791923
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5645729499641435284}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d400160b2a0eb4458c89f176519c5cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VoxelSkin
+  model: KauravaArcher
+  height: 1.7
+  groundY: 0
+  hidePrimitives: 1
+  style: 0
+  turnSpeed: 900
+  strideDegrees: 35
+  stepsPerMetre: 1.1
+  bobHeight: 0.04
+  maxLegTwist: 70
+  aimHold: 0.45
+  attackTime: 0.28
+  handArrowModel: 
+  fullCycleMinInterval: 0.3
+  quiverEveryNShots: 4

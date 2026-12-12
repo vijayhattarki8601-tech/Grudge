@@ -7,6 +7,9 @@ public class Bullet : MonoBehaviour
 {
     public float lifetime = 2f;
 
+    // Fired whenever any bullet or arrow is launched (used for sound). bool = fired by the player.
+    public static System.Action<Bullet, bool> OnFired;
+
     float speed;
     int damage;
     bool fromPlayer;
@@ -17,6 +20,7 @@ public class Bullet : MonoBehaviour
         this.damage = damage;
         this.fromPlayer = fromPlayer;
         Destroy(gameObject, lifetime);
+        OnFired?.Invoke(this, fromPlayer);
     }
 
     void Update()

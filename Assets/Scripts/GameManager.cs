@@ -22,6 +22,24 @@ public class GameManager : MonoBehaviour
     public bool InDossier { get; private set; } = true;
 
     bool isOver;
+
+    // "Fight again" reloads the scene and skips the Dossier, so a new run starts in one click.
+    static bool skipDossierOnce;
+
+    // Debug-only buttons (Simulate next day, Reset save). Hidden in release web builds.
+    static bool ShowDebug => Application.isEditor || Debug.isDebugBuild;
+
+    // Mute, saved between sessions (web portals require a mute option).
+    const string MuteKey = "grudge_muted";
+    static bool Muted
+    {
+        get => PlayerPrefs.GetInt(MuteKey, 0) == 1;
+        set { PlayerPrefs.SetInt(MuteKey, value ? 1 : 0); PlayerPrefs.Save(); AudioListener.volume = value ? 0f : 1f; }
+    }
+
+    bool firstEverRun;
+    float overAt;   // unscaled time the run ended; keys are ignored for a moment so a held Space doesn't skip the end screen
+    bool CanLeaveEndScreen => Time.unscaledTime - overAt > 1f;
     bool recorded;
     string dossierMsg = "";
     string banner;
@@ -46,6 +64,8 @@ public class GameManager : MonoBehaviour
         // Open on the Nemesis Dossier. Time is paused until the player starts the run.
         NemesisSave.Load();
         NemesisSave.TryEvolve();
+        AudioListener.volume = Muted ? 0f : 1f;
+        firstEverRun = NemesisSave.Data.runs == 0;
         InDossier = true;
         Time.timeScale = 0f;
     }
@@ -72,6 +92,25 @@ public class GameManager : MonoBehaviour
         }
         SetPlayerEnabled(false);
         if (spawner != null) spawner.OnWaveStarted += w => ShowBanner("WAVE " + w + " / " + spawner.TotalWaves);
+
+        if (skipDossierOnce)
+        {
+            skipDossierOnce = false;
+            StartRun();
+        }
+    }
+
+    void FightAgain()
+    {
+        skipDossierOnce = true;
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    void OpenDossier()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     void HandleEnemyDied(Enemy e)
@@ -142,6 +181,7 @@ public class GameManager : MonoBehaviour
     {
         if (isOver) return;
         isOver = true;
+        overAt = Time.unscaledTime;
         Won = false;
         DisablePlayer();
         RecordRun();
@@ -151,6 +191,7 @@ public class GameManager : MonoBehaviour
     {
         if (isOver) return;
         isOver = true;
+        overAt = Time.unscaledTime;
         Won = true;
         DisablePlayer();
         RecordRun();
@@ -179,8 +220,12 @@ public class GameManager : MonoBehaviour
         var kb = Keyboard.current;
         if (InDossier && kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
             StartRun();
-        if (isOver && kb != null && kb.rKey.wasPressedThisFrame)
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        if (isOver && CanLeaveEndScreen && kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
+            FightAgain();
+        if (isOver && CanLeaveEndScreen && kb != null && kb.rKey.wasPressedThisFrame)
+            OpenDossier();
+        if (kb != null && kb.mKey.wasPressedThisFrame)
+            Muted = !Muted;
     }
 
     // ================= HUD =================
@@ -224,8 +269,10 @@ public class GameManager : MonoBehaviour
         if (InDossier)
         {
             DrawDossier();
+            DrawMuteButton();
             return;
         }
+        DrawMuteButton();
 
         // HP bar (top left)
         if (playerHealth != null)
@@ -251,6 +298,17 @@ public class GameManager : MonoBehaviour
         if (!isOver && !choosing && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Incoming) DrawIncoming(dir);
         if (!isOver && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Fight && dir.Current != null) DrawBossBar(dir);
         if (isOver) DrawEndScreen(dir);
+
+        // First-ever run: a short how-to in the middle of the screen for the first few seconds
+        if (firstEverRun && !isOver && RunTime < 8f)
+        {
+            float w = 540 * s, rowH = 26 * s;
+            Rect panel = new Rect((Screen.width - w) / 2f, Screen.height * 0.62f, w, rowH * 3.4f);
+            DrawRect(panel, UiPanel);
+            Label(new Rect(panel.x, panel.y + 6 * s, w, rowH), "WASD move  ·  Mouse aim  ·  Hold left-click shoot  ·  Space dash", centerStyle, UiText);
+            Label(new Rect(panel.x, panel.y + 6 * s + rowH, w, rowH), "Survive the waves. Your Nemesis is watching how you move.", centerStyle, UiDim);
+            Label(new Rect(panel.x, panel.y + 6 * s + rowH * 2, w, rowH), "Then it comes for you, built to beat YOUR habits.", centerStyle, NemesisViolet);
+        }
 
         // Controls hint (bottom left)
         if (!isOver)
@@ -338,7 +396,11 @@ public class GameManager : MonoBehaviour
                 Label(new Rect(panel.x + 18 * s, panel.y + 6 * s + rowH * (i + 1.1f), w - 36 * s, rowH), "•  " + lines[i], leftStyle, UiText);
         }
 
-        Label(new Rect(0, Screen.height - 50 * s, Screen.width, 26 * s), "Press R to see your Nemesis Dossier and play again", centerStyle, UiHighlight);
+        float bw = 240 * s, bh = 44 * s, gap = 16 * s;
+        float by = Screen.height - 90 * s;
+        string again = Won ? "FIGHT AGAIN  (Space)" : "REVENGE  (Space)";
+        if (GUI.Button(new Rect(Screen.width / 2f - bw - gap / 2f, by, bw, bh), again, buttonStyle)) FightAgain();
+        if (GUI.Button(new Rect(Screen.width / 2f + gap / 2f, by, bw, bh), "DOSSIER  (R)", buttonStyle)) OpenDossier();
     }
 
     // ================= NEMESIS DOSSIER (start screen) =================
@@ -406,7 +468,7 @@ public class GameManager : MonoBehaviour
         if (GUI.Button(new Rect((Screen.width - bw) / 2f, by, bw, bh), "START RUN  (Enter)", buttonStyle)) StartRun();
 
         float sw = 260 * s, sh = 30 * s;
-        if (d.runs > 0)
+        if (d.runs > 0 && ShowDebug)
         {
             if (GUI.Button(new Rect((Screen.width - sw) / 2f, by + bh + 10 * s, sw, sh), "Simulate next day  >>", smallButtonStyle))
             {
@@ -416,13 +478,20 @@ public class GameManager : MonoBehaviour
             string hint = string.IsNullOrEmpty(dossierMsg) ? "For reviewers: skips to tomorrow so you can see your Nemesis evolve overnight." : dossierMsg;
             Label(new Rect(0, by + bh + sh + 12 * s, Screen.width, row), hint, centerStyle, string.IsNullOrEmpty(dossierMsg) ? UiDim : UiHighlight);
         }
-        if (GUI.Button(new Rect(Screen.width - 110 * s, Screen.height - 34 * s, 96 * s, 24 * s), "Reset save", smallButtonStyle))
+        if (ShowDebug && GUI.Button(new Rect(Screen.width - 110 * s, Screen.height - 34 * s, 96 * s, 24 * s), "Reset save", smallButtonStyle))
         {
             NemesisSave.ResetAll();
             dossierMsg = "";
         }
 
         Label(new Rect(16 * s, Screen.height - 30 * s, 600 * s, 24 * s), "WASD move · Mouse aim · Hold left-click shoot · Space dash", smallStyle, UiDim);
+    }
+
+    void DrawMuteButton()
+    {
+        float s = S;
+        if (GUI.Button(new Rect(Screen.width - 96 * s, 12 * s, 84 * s, 26 * s), Muted ? "Sound: off" : "Sound: on", smallButtonStyle))
+            Muted = !Muted;
     }
 
     List<string> LearnedLines()

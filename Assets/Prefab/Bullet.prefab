@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 176198381255895100}
   - component: {fileID: 4371679087731283478}
   - component: {fileID: -3510167109713889088}
+  - component: {fileID: 3751378053663071156}
   m_Layer: 0
   m_Name: Bullet
   m_TagString: Untagged
@@ -154,3 +155,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Bullet
   lifetime: 2
+--- !u!114 &3751378053663071156
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4178939734380663571}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7041f4bade150a94abd740fcd72fb963, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VoxelArrow
+  model: ArrowPlayer
+  length: 0.72
+  glow: {r: 0.56078434, g: 0.8901961, b: 1, a: 1}
+  glowIntensity: 1.2
