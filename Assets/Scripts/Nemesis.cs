@@ -6,7 +6,7 @@ public enum NemesisTrait { Predictor, CornerFlusher, Closer, Sniper, DashPunishe
 
 // GRUDGE - The boss that is built from how you play.
 //  Predictor (always):  fires bursts at where the model thinks you'll BE, and briefly
-//                       shows a violet "ghost" mark at that predicted spot.
+//                       shows a cherry red "ghost" mark at that predicted spot.
 //  Corner Flusher:      bombs your favourite corner and your predicted position.
 //  Closer:              if you kept your distance, it winds up and charges you.
 //  Sniper:              if you fought up close, it keeps away and fires faster.
@@ -54,12 +54,21 @@ public class Nemesis : Enemy
     public int ringCracks = 6;
     public float ringLength = 4.5f;
 
+    [Header("Slam Warning Laser (the line where the crack will run)")]
+    public GadaCrack.LaserStyle slamLaser = new GadaCrack.LaserStyle();
+    [Tooltip("Centre colour of the mark where the Nemesis predicts you'll be.")]
+    public Color ghostColor = new Color32(0x9B, 0x11, 0x1E, 0xFF);      // #9B111E
+    [Tooltip("Edge colour of that mark.")]
+    public Color ghostEdgeColor = new Color32(0xD2, 0x04, 0x2D, 0xFF);  // #D2042D
+
     [Header("Corner Flusher")]
     public float bombInterval = 4.5f;
 
     [Header("Dash Punisher")]
     public float punishCooldown = 1.2f;
     public float punishBulletSpeedMult = 1.6f;
+    [Tooltip("No dash crack this many seconds before or after a normal slam, so two cracks never go off together.")]
+    public float punishSlamGap = 0.6f;
 
     [Header("Rank scaling")]
     public float hpPerRank = 0.12f;      // +12% health per rank above 1
@@ -84,6 +93,7 @@ public class Nemesis : Enemy
     PlayerController pc;
     float nextPunishTime;
     float lastPlayerHitTime;
+    float lastSlamTime = -99f;
     readonly List<GadaCrack> pendingCracks = new List<GadaCrack>();
     Vector3 slamFacing;
     public float Pressure => Mathf.Min(maxPressure, 1f + pressurePerSecond * (Time.time - lastPlayerHitTime));
@@ -131,6 +141,7 @@ public class Nemesis : Enemy
     void OnPlayerDash(Vector3 dir)
     {
         if (!Has(NemesisTrait.DashPunisher) || !CanAct || Time.time < nextPunishTime) return;
+        if (TooCloseToSlam()) return;
         nextPunishTime = Time.time + punishCooldown;
         StartCoroutine(Punish(dir));
     }
@@ -150,7 +161,7 @@ public class Nemesis : Enemy
         float travel = Vector3.Distance(origin, landing) / speed;
         float wait = Mathf.Max(0f, pc.dashDuration + 0.05f - travel);
         if (wait > 0f) yield return new WaitForSeconds(wait);
-        if (!CanAct) yield break;
+        if (!CanAct || TooCloseToSlam()) yield break;
 
         Vector3 d = landing - origin;
         d.y = 0f;
@@ -158,6 +169,14 @@ public class Nemesis : Enemy
         GadaCrack.Create(origin, d, d.magnitude + 2f, speed, crackDamage, crackHalfWidth, this, false, false).Release();
         PlayAttackAnim();
         GadaCrack.OnSlam?.Invoke();
+    }
+
+    // True if a normal slam just happened, or the gada is already raised for the next one
+    bool TooCloseToSlam()
+    {
+        if (Time.time - lastSlamTime < punishSlamGap) return true;
+        if (windingUp || charging || pendingCracks.Count > 0) return true;
+        return false;
     }
 
     void Update()
@@ -289,6 +308,7 @@ public class Nemesis : Enemy
         Vector3 origin = SlamOrigin(slamFacing);
 
         int lines = Mathf.Clamp(burstCount, 1, 5);
+        GadaCrack.Style = slamLaser;
         var used = new List<Vector3>();
         for (int i = 0; i < lines; i++)
         {
@@ -310,7 +330,9 @@ public class Nemesis : Enemy
                 if (Vector3.Angle(u, d) < 9f) d = Quaternion.Euler(0f, (i % 2 == 0 ? 1f : -1f) * 14f, 0f) * d;
             used.Add(d);
 
-            pendingCracks.Add(GadaCrack.Create(origin, d, crackLength, crackSpeed, crackDamage, crackHalfWidth, this, true, enraged && forkWhenEnraged));
+            GadaCrack crack = GadaCrack.Create(origin, d, crackLength, crackSpeed, crackDamage, crackHalfWidth, this, true, enraged && forkWhenEnraged);
+            crack.SetSlamIn(secondsToSlam);
+            pendingCracks.Add(crack);
             if (showPredictionGhost && i == 0) SpawnGhost(target);
         }
     }
@@ -321,6 +343,7 @@ public class Nemesis : Enemy
         foreach (GadaCrack c in pendingCracks) if (c != null) c.Release();
         pendingCracks.Clear();
         slamFacing = Vector3.zero;
+        lastSlamTime = Time.time;
         PlayAttackAnim();
         CameraShake.Add(0.45f);
         GadaCrack.OnSlam?.Invoke();
@@ -342,6 +365,7 @@ public class Nemesis : Enemy
             Vector3 d = Quaternion.Euler(0f, offset + i * 360f / n, 0f) * Vector3.forward;
             GadaCrack.Create(transform.position, d, ringLength, crackSpeed, crackDamage, crackHalfWidth, this, false, false).Release();
         }
+        lastSlamTime = Time.time;
         PlayAttackAnim();
         CameraShake.Add(0.6f);
         GadaCrack.OnSlam?.Invoke();
@@ -368,17 +392,26 @@ public class Nemesis : Enemy
         z.Init(radius);
     }
 
-    // A small violet mark where the Nemesis predicted you would be: makes the "it read me" moment visible.
+    // A small cherry red mark where the Nemesis predicted you would be: makes the "it read me" moment visible.
+    // Two flat discs: a brighter red rim under a deep red centre.
     void SpawnGhost(Vector3 pos)
+    {
+        GameObject g = GhostDisc(new Vector3(pos.x, 0.04f, pos.z), 0.9f, ghostEdgeColor);
+        g.name = "PredictionGhost";
+        GameObject inner = GhostDisc(new Vector3(pos.x, 0.05f, pos.z), 0.72f, ghostColor);
+        inner.transform.SetParent(g.transform, true);
+        Destroy(g, 0.6f);
+    }
+
+    static GameObject GhostDisc(Vector3 at, float size, Color c)
     {
         GameObject g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         Destroy(g.GetComponent<Collider>());
-        g.name = "PredictionGhost";
-        g.transform.position = new Vector3(pos.x, 0.04f, pos.z);
-        g.transform.localScale = new Vector3(0.9f, 0.01f, 0.9f);
+        g.transform.position = at;
+        g.transform.localScale = new Vector3(size, 0.01f, size);
         Renderer r = g.GetComponent<Renderer>();
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        r.material.color = new Color32(0xE0, 0x70, 0xFF, 0xFF);   // #E070FF
-        Destroy(g, 0.6f);
+        r.material.color = c;
+        return g;
     }
 }
