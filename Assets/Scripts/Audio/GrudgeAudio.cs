@@ -126,12 +126,11 @@ public class GrudgeAudio : MonoBehaviour
         bool choosingNow = UpgradeManager.I != null && UpgradeManager.I.Choosing;
         if (phase == NemesisDirector.Phase.Incoming && !choosingNow && !over)
         {
-            // DANGER: a giant walks in. The 2 s footsteps clip repeats for the whole warning,
-            // and the camera shakes a little harder on every step.
+            // DANGER: a giant walks in. The 2 s footsteps clip repeats for the whole warning
+            // (audio only, no camera shake).
             if (incomingT >= nextStep)
             {
                 if (stepIndex % 4 == 0) Play("stinger_danger", 1f);
-                CameraShake.Add(0.15f + 0.03f * Mathf.Min(stepIndex, 8));
                 stepIndex++;
                 nextStep += 0.5f;
             }
