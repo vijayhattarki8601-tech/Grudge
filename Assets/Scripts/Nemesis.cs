@@ -60,6 +60,8 @@ public class Nemesis : Enemy
     [Header("Dash Punisher")]
     public float punishCooldown = 1.2f;
     public float punishBulletSpeedMult = 1.6f;
+    [Tooltip("No dash crack this many seconds before or after a normal slam, so two cracks never go off together.")]
+    public float punishSlamGap = 0.6f;
 
     [Header("Rank scaling")]
     public float hpPerRank = 0.12f;      // +12% health per rank above 1
@@ -84,6 +86,7 @@ public class Nemesis : Enemy
     PlayerController pc;
     float nextPunishTime;
     float lastPlayerHitTime;
+    float lastSlamTime = -99f;
     readonly List<GadaCrack> pendingCracks = new List<GadaCrack>();
     Vector3 slamFacing;
     public float Pressure => Mathf.Min(maxPressure, 1f + pressurePerSecond * (Time.time - lastPlayerHitTime));
@@ -131,6 +134,7 @@ public class Nemesis : Enemy
     void OnPlayerDash(Vector3 dir)
     {
         if (!Has(NemesisTrait.DashPunisher) || !CanAct || Time.time < nextPunishTime) return;
+        if (TooCloseToSlam()) return;
         nextPunishTime = Time.time + punishCooldown;
         StartCoroutine(Punish(dir));
     }
@@ -150,7 +154,7 @@ public class Nemesis : Enemy
         float travel = Vector3.Distance(origin, landing) / speed;
         float wait = Mathf.Max(0f, pc.dashDuration + 0.05f - travel);
         if (wait > 0f) yield return new WaitForSeconds(wait);
-        if (!CanAct) yield break;
+        if (!CanAct || TooCloseToSlam()) yield break;
 
         Vector3 d = landing - origin;
         d.y = 0f;
@@ -158,6 +162,14 @@ public class Nemesis : Enemy
         GadaCrack.Create(origin, d, d.magnitude + 2f, speed, crackDamage, crackHalfWidth, this, false, false).Release();
         PlayAttackAnim();
         GadaCrack.OnSlam?.Invoke();
+    }
+
+    // True if a normal slam just happened, or the gada is already raised for the next one
+    bool TooCloseToSlam()
+    {
+        if (Time.time - lastSlamTime < punishSlamGap) return true;
+        if (windingUp || charging || pendingCracks.Count > 0) return true;
+        return false;
     }
 
     void Update()
@@ -321,6 +333,7 @@ public class Nemesis : Enemy
         foreach (GadaCrack c in pendingCracks) if (c != null) c.Release();
         pendingCracks.Clear();
         slamFacing = Vector3.zero;
+        lastSlamTime = Time.time;
         PlayAttackAnim();
         CameraShake.Add(0.45f);
         GadaCrack.OnSlam?.Invoke();
@@ -342,6 +355,7 @@ public class Nemesis : Enemy
             Vector3 d = Quaternion.Euler(0f, offset + i * 360f / n, 0f) * Vector3.forward;
             GadaCrack.Create(transform.position, d, ringLength, crackSpeed, crackDamage, crackHalfWidth, this, false, false).Release();
         }
+        lastSlamTime = Time.time;
         PlayAttackAnim();
         CameraShake.Add(0.6f);
         GadaCrack.OnSlam?.Invoke();
