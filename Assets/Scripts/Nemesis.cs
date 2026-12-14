@@ -55,6 +55,8 @@ public class Nemesis : Enemy
     public float ringLength = 4.5f;
 
     [Header("Slam Warning Laser (the line where the crack will run)")]
+    [Tooltip("Tick to show the warning laser and the predicted-spot circle before each slam. Off = the slam comes with no warning.")]
+    public bool showSlamWarning = false;
     public GadaCrack.LaserStyle slamLaser = new GadaCrack.LaserStyle();
     [Tooltip("Centre colour of the mark where the Nemesis predicts you'll be.")]
     public Color ghostColor = new Color32(0x9B, 0x11, 0x1E, 0xFF);      // #9B111E
@@ -330,10 +332,10 @@ public class Nemesis : Enemy
                 if (Vector3.Angle(u, d) < 9f) d = Quaternion.Euler(0f, (i % 2 == 0 ? 1f : -1f) * 14f, 0f) * d;
             used.Add(d);
 
-            GadaCrack crack = GadaCrack.Create(origin, d, crackLength, crackSpeed, crackDamage, crackHalfWidth, this, true, enraged && forkWhenEnraged);
+            GadaCrack crack = GadaCrack.Create(origin, d, crackLength, crackSpeed, crackDamage, crackHalfWidth, this, showSlamWarning, enraged && forkWhenEnraged);
             crack.SetSlamIn(secondsToSlam);
             pendingCracks.Add(crack);
-            if (showPredictionGhost && i == 0) SpawnGhost(target);
+            if (showSlamWarning && showPredictionGhost && i == 0) SpawnGhost(target);
         }
     }
 
