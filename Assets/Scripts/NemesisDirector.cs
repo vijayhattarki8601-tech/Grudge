@@ -115,16 +115,22 @@ public class NemesisDirector : MonoBehaviour
 
     public static string Pct(float x) => Mathf.RoundToInt(x * 100f) + "%";
 
+    // ---- Nemesis spawn marker: same ring as the enemy marker, in Nemesis violet ----
+    [Header("Nemesis spawn marker ring")]
+    [Tooltip("Outer edge of the ring, in metres. 1.5 matches the old circle size.")]
+    public float markerOuterRadius = 1.5f;
+    [Tooltip("Inner edge of the ring (the hole). Smaller = thicker ring.")]
+    public float markerInnerRadius = 1.035f;
+    [Tooltip("Width of the brighter thin line on both edges. 0 = no edge line.")]
+    public float markerEdgeWidth = 0.06f;
+    [Tooltip("Main ring colour (Nemesis violet #B04DFF).")]
+    public Color markerColor = new Color32(0xB0, 0x4D, 0xFF, 0xFF);
+    [Tooltip("Thin edge line colour (#E070FF).")]
+    public Color markerEdgeColor = new Color32(0xE0, 0x70, 0xFF, 0xFF);
+
     GameObject CreateMarker(Vector3 pos)
     {
-        GameObject m = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        Destroy(m.GetComponent<Collider>());
-        m.name = "NemesisSpawnMarker";
-        m.transform.position = new Vector3(pos.x, 0.03f, pos.z);
-        m.transform.localScale = new Vector3(3f, 0.01f, 3f);
-        Renderer r = m.GetComponent<Renderer>();
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        r.material.color = new Color32(0xB0, 0x4D, 0xFF, 0xFF);   // #B04DFF
-        return m;
+        return SpawnRing.Create("NemesisSpawnMarker", new Vector3(pos.x, 0.03f, pos.z),
+            markerOuterRadius, markerInnerRadius, markerEdgeWidth, markerColor, markerEdgeColor);
     }
 }
