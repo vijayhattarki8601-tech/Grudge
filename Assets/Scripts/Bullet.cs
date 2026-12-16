@@ -13,6 +13,7 @@ public class Bullet : MonoBehaviour
     float speed;
     int damage;
     bool fromPlayer;
+    public bool FromPlayer => fromPlayer;
 
     public void Init(float speed, int damage, bool fromPlayer)
     {

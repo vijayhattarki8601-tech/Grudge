@@ -59,6 +59,7 @@ public class UpgradeManager : MonoBehaviour
     void Offer()
     {
         if (GameManager.IsOver || pc == null || ps == null || ph == null) return;
+        if (GameManager.IsDowned) { StartCoroutine(OfferAfterRevive()); return; }   // rare: died as the wave ended
 
         var candidates = new List<Upgrade>();
         foreach (Upgrade u in pool) if (u.available == null || u.available()) candidates.Add(u);
@@ -73,6 +74,12 @@ public class UpgradeManager : MonoBehaviour
         Time.timeScale = 0f;
         pc.enabled = false;
         ps.enabled = false;
+    }
+
+    System.Collections.IEnumerator OfferAfterRevive()
+    {
+        while (GameManager.IsDowned) yield return null;
+        Offer();
     }
 
     void Choose(int i)

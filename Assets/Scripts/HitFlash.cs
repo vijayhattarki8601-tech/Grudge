@@ -14,6 +14,8 @@ public class HitFlash : MonoBehaviour
     Renderer[] rends;
     MaterialPropertyBlock mpb;
     float timer;
+    float blinkTimer;
+    const float BlinkPeriod = 0.16f;   // on/off cycle while blinking
 
     void Awake()
     {
@@ -39,8 +41,24 @@ public class HitFlash : MonoBehaviour
         foreach (var r in rends) if (r) r.SetPropertyBlock(mpb);
     }
 
+    // Blinks white on and off for a while (used after a revive, while untouchable).
+    public void Blink(float seconds)
+    {
+        blinkTimer = seconds;
+    }
+
     void Update()
     {
+        if (blinkTimer > 0f)
+        {
+            blinkTimer -= Time.deltaTime;
+            bool on = blinkTimer > 0f && Mathf.Repeat(blinkTimer, BlinkPeriod) > BlinkPeriod * 0.5f;
+            if (rends == null) FindRenderers();
+            if (on) { mpb.SetColor(BaseColorId, flashColor); mpb.SetColor(EmissionId, flashColor); }
+            foreach (var r in rends) if (r) r.SetPropertyBlock(on ? mpb : null);
+            if (timer > 0f) timer -= Time.deltaTime;
+            return;
+        }
         if (timer <= 0f) return;
         timer -= Time.deltaTime;
         if (timer <= 0f)
