@@ -55,11 +55,16 @@ PALETTE = [
     "#4A3826",  # 35 gate door wood
     "#FF3D5A",  # 36 enemy red (enemy arrows)
     "#8A1E2C",  # 37 enemy red dark
+    "#3E6A4C",  # 38 fir green (Christmas trees, outside the walls only)
+    "#2A4A36",  # 39 fir green dark
+    "#DCE5EE",  # 40 snow (environment, slightly grey so it never reads as the player's white)
+    "#7FA3C4",  # 41 muted ice-blue ornament (small, environment)
 ]
 (SKIN, SKIN_D, HAIR, CYAN, WHITE, GOLD, WOOD, WOOD_D, STEEL, STEEL_D, CORAL, CORAL_D,
  ORANGE, ORANGE_D, VIOLET, VIOLET_D, MAGENTA, GROUND, GROUND_A, WALL, WALL_E, BANNER,
  CLOTH_D, FLAME, CYAN_L, EYE, DWOOD, DWOOD_D,
- SAND, SAND_L, SAND_D, SAND_DD, DOME, OLIVE, OLIVE_D, DOOR, RED, RED_D) = range(38)
+ SAND, SAND_L, SAND_D, SAND_DD, DOME, OLIVE, OLIVE_D, DOOR, RED, RED_D,
+ FIR, FIR_D, SNOW, ICEBLUE) = range(42)
 
 
 # ---------------------------------------------------------------- model
@@ -465,6 +470,47 @@ def palm():
     return m
 
 
+def christmas_tree():
+    """Layered voxel fir for the Christmas theme. Snow on the tier edges, a few small gold and
+    ice-blue ornaments (no red, no violet: warm = enemies, violet = Nemesis), gold star on top."""
+    m = Model("ChristmasTree", 0.2, 26)
+    v = m.part("tree")
+    box(v, -1, 2, 0, 4, -1, 2, DWOOD_D)
+    tiers = [(3, 5.6, 1.8, 6), (8, 4.6, 1.4, 6), (13, 3.6, 1.0, 6), (18, 2.6, 0.5, 5)]
+    for t, (y0, r0, r1, h) in enumerate(tiers):
+        for i in range(h):
+            y = y0 + i
+            r = r0 - (r0 - r1) * i / (h - 1)
+            ri = int(math.ceil(r))
+            for x in range(-ri, ri + 1):
+                for z in range(-ri, ri + 1):
+                    d = math.sqrt(x * x + z * z)
+                    if d > r:
+                        continue
+                    c = FIR_D if i == 0 or (x * 7 + z * 13 + y * 5) % 7 == 0 else FIR
+                    # A light dusting of snow on the outer edge of each tier's lowest layer
+                    if i == 0 and d > r - 1.0 and (x * 3 + z * 5) % 3 != 0:
+                        c = SNOW
+                    put(v, x, y, z, c)
+        # Ornaments: single voxels on the surface, alternating gold and ice blue
+        if t < 3:
+            i = 2
+            y = y0 + i
+            r = r0 - (r0 - r1) * i / (h - 1)
+            n = 5 - t
+            for k in range(n):
+                ang = k * 2 * math.pi / n + t * 0.7
+                x, z = int(round(math.cos(ang) * (r - 0.3))), int(round(math.sin(ang) * (r - 0.3)))
+                if (x, y, z) in v:
+                    put(v, x, y, z, GOLD if (k + t) % 2 == 0 else ICEBLUE)
+    box(v, 0, 1, 23, 24, 0, 1, FIR)
+    # Star
+    box(v, 0, 1, 24, 27, 0, 1, GOLD)
+    put(v, -1, 25, 0, GOLD); put(v, 1, 25, 0, GOLD)
+    put(v, 0, 25, -1, GOLD); put(v, 0, 25, 1, GOLD)
+    return m
+
+
 MODELS = [
     arjuna, kaurava_archer, kaurava_swordsman, duryodhana,
     chariot_wheel, broken_chariot, banner, torch, arrows_in_ground, rubble, temple_wall,
@@ -473,6 +519,7 @@ MODELS = [
     lambda: arrow("ArrowNemesis", VIOLET_D, MAGENTA, VIOLET),
     lambda: arrow("ArrowRed", RED_D, STEEL, RED),
     courtyard_wall, lambda: courtyard_wall("CourtyardWallLow", 5), corner_tower, gateway, pillar, palm,
+    christmas_tree,
 ]
 
 
