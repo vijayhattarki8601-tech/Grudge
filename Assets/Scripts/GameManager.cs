@@ -4,8 +4,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-// GRUDGE - Run state, Nemesis Dossier (start screen), HUD, Nemesis warning,
+// GRUDGE - Run state, Nemesis Dossier, HUD, Nemesis warning,
 // end screens, restart, and game feel (screen shake + hit-stop).
+// The start screen is MainScreen (uGUI, built in code). Its Dossier button opens the
+// Dossier drawn here, which has a Back button to the main screen.
 // The HUD uses Unity's simple OnGUI system so it needs no UI setup.
 public class GameManager : MonoBehaviour
 {
@@ -50,11 +52,11 @@ public class GameManager : MonoBehaviour
     static bool skipDossierOnce;
 
     // Debug-only buttons (Simulate next day, Reset save). Hidden in release web builds.
-    static bool ShowDebug => Application.isEditor || Debug.isDebugBuild;
+    public static bool ShowDebug => Application.isEditor || Debug.isDebugBuild;
 
     // Mute, saved between sessions (web portals require a mute option).
     const string MuteKey = "grudge_muted";
-    static bool Muted
+    public static bool Muted
     {
         get => PlayerPrefs.GetInt(MuteKey, 0) == 1;
         set { PlayerPrefs.SetInt(MuteKey, value ? 1 : 0); PlayerPrefs.Save(); AudioListener.volume = value ? 0f : 1f; }
@@ -122,6 +124,21 @@ public class GameManager : MonoBehaviour
             skipDossierOnce = false;
             StartRun();
         }
+        else if (InDossier && useMainScreen)
+        {
+            MainScreen.Open();
+        }
+    }
+
+    [Header("Start screen")]
+    [Tooltip("Open on the Indian-style main screen. Off = open straight on the old Dossier screen.")]
+    public bool useMainScreen = true;
+
+    // Main screen > Dossier: hide the main screen and draw the Dossier (with a Back button).
+    public void ShowDossierFromMenu()
+    {
+        if (!InDossier) return;
+        MainScreen.Close();
     }
 
     void FightAgain()
@@ -144,9 +161,10 @@ public class GameManager : MonoBehaviour
         else { CameraShake.Add(0.12f); CoinWallet.Add(coinsPerKill); }
     }
 
-    void StartRun()
+    public void StartRun()
     {
         if (!InDossier) return;
+        MainScreen.Close();
         InDossier = false;
         ApplyStolenTricks();
         SetPlayerEnabled(true);
@@ -387,8 +405,11 @@ public class GameManager : MonoBehaviour
 
         if (InDossier)
         {
+            if (MainScreen.IsOpen) return;   // the main screen draws itself (uGUI)
             DrawDossier();
             DrawMuteButton();
+            if (useMainScreen && GUI.Button(new Rect(16 * s, 12 * s, 110 * s, 30 * s), "<  BACK", smallButtonStyle))
+                MainScreen.Open();
             return;
         }
         DrawMuteButton();
@@ -521,7 +542,7 @@ public class GameManager : MonoBehaviour
         float by = Screen.height - 90 * s;
         string again = Won ? "FIGHT AGAIN  (Space)" : "REVENGE  (Space)";
         if (GUI.Button(new Rect(Screen.width / 2f - bw - gap / 2f, by, bw, bh), again, buttonStyle)) FightAgain();
-        if (GUI.Button(new Rect(Screen.width / 2f + gap / 2f, by, bw, bh), "DOSSIER  (R)", buttonStyle)) OpenDossier();
+        if (GUI.Button(new Rect(Screen.width / 2f + gap / 2f, by, bw, bh), (useMainScreen ? "MENU  (R)" : "DOSSIER  (R)"), buttonStyle)) OpenDossier();
     }
 
     // ================= REVIVE SCREEN (waves only) =================

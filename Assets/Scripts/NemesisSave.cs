@@ -17,6 +17,7 @@ public class NemesisSaveData
 
     public int dayOffset;        // + days added by "Simulate next day"
     public string lastPlayDay = "";
+    public string firstPlayDay = "";   // for the main screen's "Day N" counter
     public string lastEvolveDay = "";
 
     public List<string> learnedTraits = new List<string>();   // e.g. "DashPunisher"
@@ -68,6 +69,20 @@ public static class NemesisSave
     }
 
     public static string Today => System.DateTime.Now.Date.AddDays(Data.dayOffset).ToString("yyyy-MM-dd");
+    // "Day N" on the main screen: Day 1 is the day of the first run (counts simulated days too).
+    public static int DayNumber
+    {
+        get
+        {
+            string first = string.IsNullOrEmpty(Data.firstPlayDay) ? Data.lastPlayDay : Data.firstPlayDay;
+            if (Data.runs == 0 || string.IsNullOrEmpty(first)) return 1;
+            if (!System.DateTime.TryParseExact(first, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out System.DateTime f)) return 1;
+            System.DateTime today = System.DateTime.Now.Date.AddDays(Data.dayOffset);
+            return Mathf.Max(1, (int)(today - f).TotalDays + 1);
+        }
+    }
+
     public static bool HasTrait(string t) => Data.learnedTraits.Contains(t);
     public static bool EvolvedToday => Data.lastEvolveDay == Today && !string.IsNullOrEmpty(Data.evolvedTonight);
 
@@ -118,6 +133,7 @@ public static class NemesisSave
         NemesisSaveData d = Data;
         d.runs++;
         d.lastPlayDay = Today;
+        if (string.IsNullOrEmpty(d.firstPlayDay)) d.firstPlayDay = Today;
         d.bestTime = Mathf.Max(d.bestTime, time);
 
         if (p != null)
