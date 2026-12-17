@@ -216,7 +216,7 @@ public class GameManager : MonoBehaviour
         bool fought = dir != null && (dir.CurrentPhase == NemesisDirector.Phase.Fight || dir.CurrentPhase == NemesisDirector.Phase.Defeated);
         IReadOnlyList<NemesisTrait> traits = dir != null ? dir.Traits : null;
         List<string> build = UpgradeManager.I != null ? UpgradeManager.I.Picked : null;
-        NemesisSave.RecordRun(Won, fought, RunTime, PlayProfile.I, LearnedLines(), traits, build);
+        NemesisSave.RecordRun(Won, fought, RunTime, PlayProfile.I, LearnedLines(), traits, build, Kills);
     }
 
     void HandlePlayerDeath()

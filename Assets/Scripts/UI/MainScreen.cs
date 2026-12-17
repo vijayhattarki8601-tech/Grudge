@@ -1,24 +1,29 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
-// GRUDGE - The main (start) screen, Indian style. Built entirely in code with uGUI,
-// so it needs no scene or prefab setup: GameManager.Start calls MainScreen.Open().
+// GRUDGE - The main (start) screen. Matches mockup "1c. Main screen, simple (web)".
+// Built entirely in code with uGUI, so it needs no scene or prefab setup:
+// GameManager.Start calls MainScreen.Open().
 //
+// Three sections under a top bar (GRUDGE बैर, coins, settings) and a marigold toran:
+//   LEFT   "You": Inventory, Tricks (stolen from the Nemesis, permanent buffs), Fight stats
+//   CENTRE the arena icon (sun), "Arena 1", "Sun Courtyard" and a big chunky PLAY button
+//   RIGHT  "Your Nemesis": portrait, name, rank, next evolution time, what it learned last fight
 // Two layouts, picked from the window shape and rebuilt whenever the window changes size:
-//   WIDE (landscape, web): top bar, marigold toran, left menu, arena + big Fight in the
-//        middle, Nemesis card on the right.
-//   TALL (portrait, phones): same parts; the left menu becomes a bottom tab bar and the
-//        Nemesis card shrinks to one line above Fight.
+//   WIDE (landscape, web) as above. TALL (portrait, phones): arena + PLAY on top, a compact
+//   Nemesis card, and the left section becomes a bottom tab bar.
 //
-// Art: Assets/Resources/UI/Main (made by Tools/UIGen/uigen.py). Fonts: Assets/Resources/UI/Fonts
-// (Yatra One + Baloo 2, Latin subsets, SIL OFL). The Devanagari title बैर is a pre-shaped image,
-// because Unity's text renderers don't shape Indic scripts.
+// Art: Assets/Resources/UI/Main (icons from Tools/UIGen/uigen.py; arena_sun and
+// nemesis_duryodhana are the pictures from the mockup). Fonts: Assets/Resources/UI/Fonts
+// (Yatra One + Baloo 2, Latin subsets, SIL OFL). बैर is a pre-shaped image, because Unity's
+// text renderers don't shape Indic scripts.
 // WebGL-safe: no threads, no file access; the save is PlayerPrefs (NemesisSave, CoinWallet).
 public class MainScreen : MonoBehaviour
 {
@@ -37,12 +42,14 @@ public class MainScreen : MonoBehaviour
         I = null;
     }
 
-    // ---------------- Palette (from the approved mockup) ----------------
+    const string NemesisName = "Duryodhana";
+    const string ArenaName = "Sun Courtyard";
+
+    // ---------------- Palette (from the mockup) ----------------
     static readonly Color Bg = Hex(0x1A1726);
     static readonly Color TopBar = Hex(0x12141B, 0.85f);
     static readonly Color Brass = Hex(0xB8893E);
     static readonly Color BrassDark = Hex(0x6B5A3A);
-    static readonly Color Gold = Hex(0xE0B040);
     static readonly Color Parchment = Hex(0xF2E2C0);
     static readonly Color Cream = Hex(0xFFE9B8);
     static readonly Color Sand = Hex(0xE8D3A8);
@@ -52,16 +59,17 @@ public class MainScreen : MonoBehaviour
     static readonly Color PillBg = Hex(0x151821, 0.9f);
     static readonly Color Cyan = Hex(0x2EC4F0);
     static readonly Color CyanLight = Hex(0x8FE3FF);
-    static readonly Color FightInk = Hex(0x0B1A22);
-    static readonly Color NavSelBg = Hex(0x3A2E1C);
-    static readonly Color NavBorder = Hex(0x3A3328);
+    static readonly Color CyanDeep = Hex(0x1A7FA0);
+    static readonly Color IconBoxBg = Hex(0x16303C);
+    static readonly Color PlayInk = Hex(0x0B1A22);
+    static readonly Color CardBorder = Hex(0x3A3328);
     static readonly Color Violet = Hex(0xB04DFF);
     static readonly Color VioletLight = Hex(0xE070FF);
     static readonly Color VioletCard = Hex(0x21142E, 0.92f);
     static readonly Color VioletLine = Hex(0x4A2A66);
+    static readonly Color RankChip = Hex(0x3A1650);
     static readonly Color Pink = Hex(0xFF2E97);
     static readonly Color Yellow = Hex(0xFFE14D);
-    static readonly Color PortraitBg = Hex(0x22394A);
     static readonly Color Mandala = Hex(0xC9A87C, 0.12f);
 
     static Color Hex(int rgb, float a = 1f) =>
@@ -101,7 +109,7 @@ public class MainScreen : MonoBehaviour
     bool tall;
     float W, H;   // canvas size in layout units
 
-    Text dayText, timerText, coinText, tricksText;
+    Text coinText, evoText;
     GameObject overlay;
     RectTransform toast;
     Text toastText;
@@ -140,7 +148,7 @@ public class MainScreen : MonoBehaviour
     void OnDisable() { CoinWallet.OnChanged -= OnCoinsChanged; }
     void OnDestroy() { if (I == this) I = null; }
 
-    void OnCoinsChanged(int total) { if (coinText != null) coinText.text = FormatCoins(total); }
+    void OnCoinsChanged(int total) { if (coinText != null) coinText.text = FormatNum(total); }
 
     static void EnsureEventSystem()
     {
@@ -156,7 +164,7 @@ public class MainScreen : MonoBehaviour
         GameManager gm = GameManager.I;
         if (gm == null || !gm.InDossier) { Close(); return; }
 
-        // Fight waits for the mouse button / Space / touch to be let go, so the same
+        // PLAY waits for the mouse button / Space / touch to be let go, so the same
         // press doesn't also fire the first arrow or a dash when the run starts.
         if (startQueued)
         {
@@ -185,9 +193,9 @@ public class MainScreen : MonoBehaviour
         {
             if (kb.escapeKey.wasPressedThisFrame) CloseOverlay();
         }
-        else if (kb.spaceKey.wasPressedThisFrame && Time.unscaledTime - openedAt > 0.3f)
+        else if ((kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) && Time.unscaledTime - openedAt > 0.3f)
         {
-            QueueFight();
+            QueuePlay();
         }
     }
 
@@ -203,22 +211,16 @@ public class MainScreen : MonoBehaviour
     }
 
     // ================= Actions =================
-    void QueueFight()
+    void QueuePlay()
     {
         if (startQueued) return;
-        startQueued = true;
+        startQueued = true;   // GrudgeAudio clicks when the run starts
     }
 
     void OpenDossier()
     {
         Click();
         if (GameManager.I != null) GameManager.I.ShowDossierFromMenu();
-    }
-
-    void OpenRivals()
-    {
-        Click();
-        ShowToast("Rivals is coming soon: a roster of every Nemesis you've faced.");
     }
 
     static void Click()
@@ -232,17 +234,17 @@ public class MainScreen : MonoBehaviour
         builtW = Screen.width;
         builtH = Screen.height;
         overlay = null;
+        coinText = evoText = null;
         for (int i = root.childCount - 1; i >= 0; i--) Destroy(root.GetChild(i).gameObject);
 
         float sw = Mathf.Max(1, Screen.width), sh = Mathf.Max(1, Screen.height);
         tall = sh > sw * 1.05f;
-        float scale = tall ? Mathf.Min(sw / 420f, sh / 760f) : Mathf.Min(sh / 720f, sw / 1120f);
+        float scale = tall ? Mathf.Min(sw / 420f, sh / 800f) : Mathf.Min(sh / 720f, sw / 1200f);
         scale = Mathf.Max(0.1f, scale);
         scaler.scaleFactor = scale;
         W = sw / scale;
         H = sh / scale;
 
-        // Background + mandala
         Box(root, "Background", 0, 0, W, H, Bg).raycastTarget = true;   // blocks clicks to the game
 
         if (tall) BuildTall();
@@ -255,150 +257,116 @@ public class MainScreen : MonoBehaviour
     // ---------------- WIDE (landscape / web) ----------------
     void BuildWide()
     {
-        float midY = (H - 720f) * 0.5f;   // extra height goes above and below the centre block
-        Icon(root, "mandala", W / 2f - 450f, 410f + midY - 450f, 900f, 900f, Mandala);
+        Icon(root, "mandala", W / 2f - 450f, H * 0.57f - 450f, 900f, 900f, Mandala);
+        TopBarAndToran(72, 32, 36, 25, 44, 18);
 
-        // Top bar
-        Box(root, "TopBar", 0, 0, W, 76, TopBar);
-        Box(root, "TopBarLine", 0, 76, W, 2, BrassDark);
-        Portrait(root, 32, 12, 52);
-        dayText = Label(root, "Day 1", fExtra, 19, TextMain, TextAnchor.MiddleLeft, 98, 12, 280, 26);
-        timerText = Label(root, "", fMedium, 14, TextDim, TextAnchor.MiddleLeft, 98, 38, 300, 22);
-        Title(root, W / 2f, 38, 38, 26);
+        float top = 126;
+        // LEFT: You
+        float leftW = 300;
+        Label(root, "YOU", fExtra, 14, CyanLight, TextAnchor.MiddleLeft, 32, top, leftW, 20);
+        float y = top + 32;
+        foreach (var e in LeftEntries())
+        {
+            StatCard(root, 32, y, leftW, 76, e);
+            y += 76 + 12;
+        }
 
-        float x = W - 32;
-        x -= 44; SettingsButton(root, x, 16, 44);
-        x -= 14; float tw = 104; x -= tw; tricksText = Pill(root, x, 16, tw, 44, "icon_tricks", CyanLight, Cyan, CyanLight, 18, OpenTricks);
-        x -= 14; float cw = 140; x -= cw; coinText = Pill(root, x, 16, cw, 44, "icon_coin", Color.white, Brass, Cream, 18, null);
+        // RIGHT: Your Nemesis
+        float cardW = 310;
+        NemesisCard(root, W - 32 - cardW, top, cardW, H - top - 24);
 
-        Toran(root, 80);
-
-        // Left menu
-        string[] names = { "Fight", "Tricks", "Dossier", "Rivals" };
-        string[] icons = { "icon_gada", "icon_tricks", "icon_dossier", "icon_lock" };
-        Action[] acts = { null, OpenTricks, OpenDossier, OpenRivals };
-        for (int i = 0; i < 4; i++)
-            NavItem(root, 32, 136 + i * 68, 230, 56, names[i], icons[i], i == 0, i == 3, acts[i]);
-
-        // Nemesis card (right)
-        float cardW = 300;
-        NemesisCard(root, W - 32 - cardW, 136, cardW);
-
-        // Centre: arena + Fight
-        float leftEdge = 262 + 24, rightEdge = W - 32 - cardW - 24;
-        float colW = Mathf.Min(600f, rightEdge - leftEdge);
-        float cx = Mathf.Clamp(W / 2f, leftEdge + colW / 2f, rightEdge - colW / 2f);
-        float y = 150 + midY;
-        Icon(root, "icon_gada_big", cx - 44, y, 88, 88, Brass);
-        Label(root, "ARENA 1", fSemi, 16, Brass, TextAnchor.MiddleCenter, cx - colW / 2f, y + 100, colW, 24);
-        Text title = Label(root, "Sun Courtyard", fYatra, 64, Parchment, TextAnchor.MiddleCenter, cx - colW / 2f, y + 126, colW, 80);
-        FitText(title, 36, 64);
-        Label(root, Subtitle(), fMedium, 18, TextDim, TextAnchor.MiddleCenter, cx - colW / 2f, y + 208, colW, 28);
-
-        float fw = Mathf.Min(420f, colW);
-        FightButton(root, cx - fw / 2f, 430 + midY, fw, 112, 56, "Click or press Space");
+        // CENTRE: arena + PLAY, centred between the two side sections
+        float l = 32 + leftW + 24, r = W - 32 - cardW - 24;
+        float colW = r - l, cx = (l + r) / 2f;
+        float sun = Mathf.Clamp(H - 116 - 24 - 24 - 6 - 50 - 22 - 120 - 40, 120, 191);
+        float blockH = sun + 10 + 20 + 6 + 50 + 32 + 120;
+        y = Mathf.Max(top - 10, 72 + (H - 72 - blockH) / 2f);
+        Icon(root, "arena_sun", cx - sun / 2f, y, sun, sun, Color.white);
+        y += sun + 10;
+        Label(root, "ARENA 1", fSemi, 15, Brass, TextAnchor.MiddleCenter, l, y, colW, 20);
+        y += 26;
+        Text title = Label(root, ArenaName, fYatra, 44, Parchment, TextAnchor.MiddleCenter, l, y, colW, 50);
+        FitText(title, 28, 44);
+        y += 50 + 32;
+        float pw = Mathf.Min(400f, colW);
+        PlayButton(root, cx - pw / 2f, y, pw, 112, 60);
     }
 
     // ---------------- TALL (portrait / phones) ----------------
     void BuildTall()
     {
-        const float tabH = 72;
-        Icon(root, "mandala", W / 2f - 300f, H * 0.36f - 300f, 600f, 600f, Mandala);
+        const float tabH = 76;
+        Icon(root, "mandala", W / 2f - 300f, H * 0.3f - 300f, 600f, 600f, Mandala);
+        TopBarAndToran(60, 14, 28, 20, 40, 15);
 
-        // Top bar
-        Box(root, "TopBar", 0, 0, W, 64, TopBar);
-        Box(root, "TopBarLine", 0, 64, W, 2, BrassDark);
-        Portrait(root, 14, 10, 44);
-        dayText = Label(root, "Day 1", fExtra, 17, TextMain, TextAnchor.MiddleLeft, 66, 9, 100, 24);
-        timerText = Label(root, "", fMedium, 12, TextDim, TextAnchor.MiddleLeft, 66, 32, 102, 20);
-        FitText(timerText, 9, 12);   // the coin pill starts right after it on narrow phones
-
-        float x = W - 14;
-        x -= 44; SettingsButton(root, x, 10, 44);
-        x -= 8; float tw = 76; x -= tw; tricksText = Pill(root, x, 14, tw, 36, "icon_tricks", CyanLight, Cyan, CyanLight, 15, OpenTricks);
-        x -= 8; float cw = 96; x -= cw; coinText = Pill(root, x, 14, cw, 36, "icon_coin", Color.white, Brass, Cream, 15, null);
-
-        Title(root, W / 2f, 92, 32, 22);
-        Toran(root, 118);
-
-        // Bottom tab bar (the left menu on web)
+        // Bottom tab bar = the "You" section
         Box(root, "TabBar", 0, H - tabH, W, tabH, Hex(0x12141B, 0.96f));
         Box(root, "TabBarLine", 0, H - tabH, W, 2, BrassDark);
-        string[] names = { "Fight", "Tricks", "Dossier", "Rivals" };
-        string[] icons = { "icon_gada", "icon_tricks", "icon_dossier", "icon_lock" };
-        Action[] acts = { null, OpenTricks, OpenDossier, OpenRivals };
-        float tabW = W / 4f;
-        for (int i = 0; i < 4; i++)
-            TabItem(root, i * tabW, H - tabH + 2, tabW, tabH - 2, names[i], icons[i], i == 0, i == 3, acts[i]);
+        var entries = LeftEntries();
+        float tabW = W / entries.Count;
+        for (int i = 0; i < entries.Count; i++)
+            TabItem(root, i * tabW, H - tabH + 2, tabW, tabH - 2, entries[i]);
 
-        // Fight block, sitting above the tab bar
-        float fw = Mathf.Min(340f, W - 48f);
-        float fh = 100f;
-        float fightY = H - tabH - 28 - fh;
-        float archH = fw * 132f / 1050f;
-        FightButton(root, (W - fw) / 2f, fightY - archH + 4, fw, fh, 50, "Tap to start");
+        // Compact Nemesis card above the tab bar
+        float cardH = 128;
+        float cardY = H - tabH - 16 - cardH;
+        NemesisCompact(root, 16, cardY, W - 32, cardH);
 
-        // One-line Nemesis card above Fight
-        float cardY = fightY - archH - 16 - 60;
-        NemesisLine(root, 24, cardY, W - 48, 60);
-
-        // Arena block, centred in the space left between the toran and the Nemesis line
-        float top = 150, bottom = cardY - 12;
-        float blockH = 64 + 10 + 22 + 6 + 56 + 4 + 24;
+        // Arena + PLAY in the space between the toran and the card
+        float top = 108, bottom = cardY - 16;
+        float pw = Mathf.Min(340f, W - 48f), ph = 96;
+        float sun = Mathf.Clamp(bottom - top - (8 + 20 + 4 + 44 + 24 + ph + 8), 90, 170);
+        float blockH = sun + 8 + 20 + 4 + 44 + 24 + ph + 8;
         float y = top + Mathf.Max(0f, (bottom - top - blockH) / 2f);
-        Icon(root, "icon_gada_big", W / 2f - 32, y, 64, 64, Brass);
-        y += 74;
-        Label(root, "ARENA 1", fSemi, 14, Brass, TextAnchor.MiddleCenter, 16, y, W - 32, 22);
-        y += 28;
-        Text title = Label(root, "Sun Courtyard", fYatra, 46, Parchment, TextAnchor.MiddleCenter, 16, y, W - 32, 56);
-        FitText(title, 30, 46);
-        y += 60;
-        Label(root, Subtitle(), fMedium, 16, TextDim, TextAnchor.MiddleCenter, 16, y, W - 32, 24);
+        Icon(root, "arena_sun", W / 2f - sun / 2f, y, sun, sun, Color.white);
+        y += sun + 8;
+        Label(root, "ARENA 1", fSemi, 14, Brass, TextAnchor.MiddleCenter, 16, y, W - 32, 20);
+        y += 24;
+        Text title = Label(root, ArenaName, fYatra, 38, Parchment, TextAnchor.MiddleCenter, 16, y, W - 32, 44);
+        FitText(title, 26, 38);
+        y += 44 + 24;
+        PlayButton(root, (W - pw) / 2f, y, pw, ph, 52);
     }
 
     // ================= Pieces =================
-    string Subtitle()
+    // Top bar: GRUDGE बैर on the left, coins and settings on the right. Then the toran.
+    void TopBarAndToran(float barH, float pad, int titleSize, float bairH, float pillH, int pillFont)
     {
-        int waves = GameManager.I != null && GameManager.I.spawner != null ? GameManager.I.spawner.TotalWaves : 4;
-        return waves + " waves, then your Nemesis";
-    }
+        Box(root, "TopBar", 0, 0, W, barH, TopBar);
+        Box(root, "TopBarLine", 0, barH, W, 2, BrassDark);
 
-    void Portrait(RectTransform parent, float x, float y, float size)
-    {
-        Image frame = Panel(parent, "Portrait", x, y, size, size, 10, 2, PortraitBg, Brass);
-        float ph = size * 0.88f, pw = ph * 120f / 164f;
-        Icon(frame.rectTransform, "portrait_arjuna", (size - pw) / 2f, (size - ph) / 2f, pw, ph, Color.white);
-    }
-
-    // "GRUDGE बैर", centred on cx (the pair together, not just the English word)
-    void Title(RectTransform parent, float cx, float cy, int size, float bairH)
-    {
-        Text t = Label(parent, "GRUDGE", fYatra, size, Parchment, TextAnchor.MiddleLeft, 0, 0, 400, size * 1.4f);
+        Text t = Label(root, "GRUDGE", fYatra, titleSize, Parchment, TextAnchor.MiddleLeft, pad, 0, 400, barH);
         float tw = t.preferredWidth;
+        Place(t.rectTransform, pad, 0, tw + 4, barH);
         Texture2D bt = Tex("title_bair");
-        float bw = bt != null ? bairH * bt.width / (float)bt.height : 0f;
-        float gap = size * 0.25f;
-        float total = tw + gap + bw;
-        float x0 = cx - total / 2f;
-        Place(t.rectTransform, x0, cy - size * 0.7f, tw + 4, size * 1.4f);
-        if (bt != null) Icon(parent, "title_bair", x0 + tw + gap, cy - bairH * 0.55f, bw, bairH, Brass);
+        if (bt != null)
+        {
+            float bw = bairH * bt.width / (float)bt.height;
+            Icon(root, "title_bair", pad + tw + titleSize * 0.3f, barH / 2f - bairH * 0.5f, bw, bairH, Brass);
+        }
+
+        float x = W - pad;
+        x -= pillH;
+        SettingsButton(root, x, (barH - pillH) / 2f, pillH);
+        float cw = tall ? 104 : 130;
+        x -= 12 + cw;
+        coinText = CoinPill(root, x, (barH - pillH) / 2f, cw, pillH, pillFont);
+
+        Texture2D toran = Tex("toran_tile");
+        if (toran != null)
+        {
+            RawImage ri = Icon(root, "toran_tile", 0, barH + 2, W, 24, new Color(1, 1, 1, 0.75f));
+            ri.uvRect = new Rect(0, 0, W / 34f, 1);
+        }
     }
 
-    void Toran(RectTransform parent, float y)
+    Text CoinPill(RectTransform parent, float x, float y, float w, float h, int fontSize)
     {
-        Texture2D t = Tex("toran_tile");
-        if (t == null) return;
-        RawImage ri = Icon(parent, "toran_tile", 0, y, W, 28, new Color(1, 1, 1, 0.8f));
-        ri.uvRect = new Rect(0, 0, W / 40f, 1);
-    }
-
-    Text Pill(RectTransform parent, float x, float y, float w, float h, string icon, Color iconTint, Color border, Color textColor, int fontSize, Action onClick)
-    {
-        Image bg = Panel(parent, "Pill_" + icon, x, y, w, h, h / 2f, 1, PillBg, border);
-        if (onClick != null) MakeButton(bg, onClick);
+        Image bg = Panel(parent, "Coins", x, y, w, h, h / 2f, 1, PillBg, Brass);
         float isz = h * 0.5f;
-        Icon(bg.rectTransform, icon, h * 0.36f, (h - isz) / 2f, isz, isz, iconTint);
-        return Label(bg.rectTransform, "", fExtra, fontSize, textColor, TextAnchor.MiddleLeft, h * 0.36f + isz + 6, 0, w - (h * 0.36f + isz + 6) - 8, h);
+        Icon(bg.rectTransform, "icon_coin", h * 0.36f, (h - isz) / 2f, isz, isz, Color.white);
+        float tx = h * 0.36f + isz + 6;
+        return Label(bg.rectTransform, FormatNum(CoinWallet.Coins), fExtra, fontSize, Cream, TextAnchor.MiddleLeft, tx, 0, w - tx - 8, h);
     }
 
     void SettingsButton(RectTransform parent, float x, float y, float size)
@@ -408,179 +376,213 @@ public class MainScreen : MonoBehaviour
         Icon(b.rectTransform, "icon_settings", size * 0.2f, size * 0.2f, size * 0.6f, size * 0.6f, Sand);
     }
 
-    void NavItem(RectTransform parent, float x, float y, float w, float h, string name, string icon, bool selected, bool locked, Action onClick)
+    struct Entry
     {
-        Image b = Panel(parent, "Nav_" + name, x, y, w, h, 12, 2, selected ? NavSelBg : new Color(0, 0, 0, 0.001f), selected ? Gold : NavBorder);
-        if (onClick != null) MakeButton(b, onClick);
-        Icon(b.rectTransform, icon, 18, (h - 26) / 2f, 26, 26, locked ? TextMuted : Sand);
-        Label(b.rectTransform, name, fSemi, 19, selected ? Cream : (locked ? TextMuted : TextDim), TextAnchor.MiddleLeft, 58, 0, w - 66, h);
+        public string title, sub, icon, shortTitle;
+        public Action act;
     }
 
-    void TabItem(RectTransform parent, float x, float y, float w, float h, string name, string icon, bool selected, bool locked, Action onClick)
+    List<Entry> LeftEntries()
     {
-        Image b = Box(parent, "Tab_" + name, x, y, w, h, new Color(0, 0, 0, 0.001f));
-        if (onClick != null) MakeButton(b, onClick);
-        if (selected) Panel(b.rectTransform, "Sel", 8, 6, w - 16, h - 12, 12, 2, NavSelBg, Gold).raycastTarget = false;
-        Color ink = selected ? Cream : (locked ? TextMuted : TextDim);
-        Icon(b.rectTransform, icon, (w - 26) / 2f, 12, 26, 26, locked ? TextMuted : (selected ? Gold : Sand));
-        Label(b.rectTransform, name, fSemi, 14, ink, TextAnchor.MiddleCenter, 0, 40, w, 22);
+        NemesisSaveData d = NemesisSave.Data;
+        return new List<Entry>
+        {
+            new Entry { title = "Inventory", shortTitle = "Inventory", sub = "Gear and items", icon = "icon_bag", act = OpenInventory },
+            new Entry { title = "Tricks", shortTitle = "Tricks", sub = d.stolenTricks.Count + " of " + TrickCount + " stolen · always on", icon = "icon_tricks", act = OpenTricks },
+            new Entry { title = "Fight stats", shortTitle = "Stats", sub = d.runs + (d.runs == 1 ? " fight · " : " fights · ") + FormatNum(d.totalKills) + " kills", icon = "icon_stats", act = OpenStats },
+        };
     }
 
-    void FightButton(RectTransform parent, float x, float y, float w, float h, int fontSize, string hint)
+    static int TrickCount => Enum.GetValues(typeof(NemesisTrait)).Length;
+
+    void StatCard(RectTransform parent, float x, float y, float w, float h, Entry e)
     {
-        float archH = w * 132f / 1050f;
-        float by = y + archH - 4;
-        // Cyan glow behind the button
-        Image glow = Img(parent, "FightGlow", x - 30, by - 20, w + 60, h + 50, Glow(30, Hex(0x2EC4F0, 0.35f)));
-        glow.raycastTarget = false;
-        // The button: cyan, brass sides and bottom, rounded bottom corners (it hangs under the arch)
-        Image b = Img(parent, "Fight", x, by, w, h, Rounded(18, 4, Cyan, Brass, false, false));
-        MakeButton(b, QueueFight);   // GrudgeAudio already clicks when the run starts
-        Label(b.rectTransform, "Fight", fExtra, fontSize, FightInk, TextAnchor.MiddleCenter, 0, h * 0.1f, w, fontSize * 1.2f);
-        Text sub = Label(b.rectTransform, hint, fSemi, 15, FightInk, TextAnchor.MiddleCenter, 0, h * 0.1f + fontSize * 1.1f, w, 22);
-        sub.color = new Color(FightInk.r, FightInk.g, FightInk.b, 0.85f);
-        // Temple arch on top
-        Icon(parent, "arch", x, y, w, archH, Brass);
+        Image b = Panel(parent, "Card_" + e.title, x, y, w, h, 12, 2, PillBg, CardBorder);
+        MakeButton(b, e.act);
+        Image box = Panel(b.rectTransform, "IconBox", 16, (h - 44) / 2f, 44, 44, 10, 1, IconBoxBg, Cyan);
+        Icon(box.rectTransform, e.icon, 10, 10, 24, 24, CyanLight);
+        Label(b.rectTransform, e.title, fExtra, 20, TextMain, TextAnchor.LowerLeft, 74, 0, w - 84, h / 2f + 2);
+        Text sub = Label(b.rectTransform, e.sub, fMedium, 14, TextMuted, TextAnchor.UpperLeft, 74, h / 2f + 2, w - 84, h / 2f - 4);
+        FitText(sub, 10, 14);
     }
 
-    void NemesisCard(RectTransform parent, float x, float y, float w)
+    void TabItem(RectTransform parent, float x, float y, float w, float h, Entry e)
+    {
+        Image b = Box(parent, "Tab_" + e.title, x, y, w, h, new Color(0, 0, 0, 0.001f));
+        MakeButton(b, e.act);
+        Image box = Panel(b.rectTransform, "IconBox", (w - 36) / 2f, 8, 36, 36, 9, 1, IconBoxBg, Cyan);
+        Icon(box.rectTransform, e.icon, 8, 8, 20, 20, CyanLight);
+        Label(b.rectTransform, e.shortTitle, fSemi, 14, TextDim, TextAnchor.MiddleCenter, 0, 46, w, 22);
+    }
+
+    // Big chunky PLAY: cyan, thick brass border, a darker cyan "3D" edge below and a soft glow.
+    void PlayButton(RectTransform parent, float x, float y, float w, float h, int fontSize)
+    {
+        Img(parent, "PlayGlow", x - 30, y - 22, w + 60, h + 60, Glow(30, Hex(0x2EC4F0, 0.35f)));
+        Panel(parent, "PlayEdge", x, y + 8, w, h, 24, 0, CyanDeep, CyanDeep);
+        Image b = Panel(parent, "Play", x, y, w, h, 24, 5, Cyan, Brass);
+        MakeButton(b, QueuePlay);
+        Label(b.rectTransform, "PLAY", fExtra, fontSize, PlayInk, TextAnchor.MiddleCenter, 0, 4, w, h);
+    }
+
+    // ---------------- Nemesis ----------------
+    void NemesisCard(RectTransform parent, float x, float y, float w, float maxH)
     {
         NemesisSaveData d = NemesisSave.Data;
         Image card = Panel(parent, "NemesisCard", x, y, w, 300, 14, 2, VioletCard, Violet);
+        MakeButton(card, OpenDossier).transition = Selectable.Transition.None;   // whole card opens the Dossier
         var v = card.gameObject.AddComponent<VerticalLayoutGroup>();
-        v.padding = new RectOffset(24, 24, 22, 22);
+        v.padding = new RectOffset(22, 22, 20, 20);
         v.spacing = 10;
         v.childControlWidth = v.childControlHeight = true;
         v.childForceExpandWidth = true;
         v.childForceExpandHeight = false;
-        var fit = card.gameObject.AddComponent<ContentSizeFitter>();
-        fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        card.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         FlowText(card.transform, "YOUR NEMESIS", fExtra, 13, Pink);
-        FlowText(card.transform, "Duryodhana", fExtra, 30, TextMain);
-        FlowText(card.transform, NemesisStats(d), fMedium, 15, TextDim);
 
+        // Portrait, name, rank chip (centred)
+        float pic = Mathf.Clamp(maxH - 380f, 110f, 199f);
+        RectTransform picRow = FlowRow(card.transform, pic);
+        Centered(Icon(picRow, "nemesis_duryodhana", 0, 0, pic, pic, Color.white).rectTransform, pic, pic, 0);
+        Text name = FlowText(card.transform, NemesisName, fExtra, 28, TextMain);
+        name.alignment = TextAnchor.MiddleCenter;
+        RectTransform chipRow = FlowRow(card.transform, 26);
+        string rank = "Rank " + d.rank + (d.hardened ? " · Hardened" : "");
+        Text probe = Label(chipRow, rank, fExtra, 14, VioletLight, TextAnchor.MiddleCenter, 0, 0, 200, 26);
+        float chipW = probe.preferredWidth + 22;
+        Image chip = Panel(chipRow, "Rank", 0, 0, chipW, 26, 12, 0, RankChip, RankChip);
+        Centered(chip.rectTransform, chipW, 26, 0);
+        probe.transform.SetParent(chip.transform, false);
+        Place(probe.rectTransform, 0, 0, chipW, 26);
+
+        // Next evolution
         FlowBox(card.transform, 1, VioletLine);
-        GetNews(d, out string head, out string big, out string body);
-        FlowText(card.transform, head, fMedium, 14, TextDim);
-        if (!string.IsNullOrEmpty(big)) FlowText(card.transform, big, fExtra, 22, VioletLight);
-        if (!string.IsNullOrEmpty(body)) FlowText(card.transform, body, fMedium, 15, TextMain);
+        RectTransform evoRow = FlowRow(card.transform, 22);
+        Stretch(Label(evoRow, "Next evolution", fMedium, 15, TextDim, TextAnchor.MiddleLeft, 0, 0, 10, 22).rectTransform);
+        evoText = Label(evoRow, "", fExtra, 16, TextMain, TextAnchor.MiddleRight, 0, 0, 10, 22);
+        Stretch(evoText.rectTransform);
 
-        // "What it saw" opens the Dossier
-        var btnGo = new GameObject("WhatItSaw", typeof(RectTransform));
-        btnGo.transform.SetParent(card.transform, false);
-        Image bimg = btnGo.AddComponent<Image>();
-        bimg.sprite = Rounded(10, 1, new Color(0, 0, 0, 0.001f), Violet);
-        bimg.type = Image.Type.Sliced;
-        btnGo.AddComponent<LayoutElement>().minHeight = 44;
-        MakeButton(bimg, OpenDossier);
-        RectTransform br = bimg.rectTransform;
-        // "eye + label" centred as a pair: both anchored to the middle of the button
-        RectTransform eye = Icon(br, "icon_eye", 0, 0, 20, 20, VioletLight).rectTransform;
-        eye.anchorMin = eye.anchorMax = new Vector2(0.5f, 0.5f);
-        eye.pivot = new Vector2(0.5f, 0.5f);
-        eye.anchoredPosition = new Vector2(-52, 0);
-        Text bl = Label(br, "What it saw", fSemi, 16, VioletLight, TextAnchor.MiddleCenter, 0, 0, 120, 30);
-        RectTransform blr = bl.rectTransform;
-        blr.anchorMin = blr.anchorMax = new Vector2(0.5f, 0.5f);
-        blr.pivot = new Vector2(0.5f, 0.5f);
-        blr.anchoredPosition = new Vector2(14, 0);
-    }
-
-    // Phone version of the Nemesis card: one tappable line, opens the Dossier.
-    void NemesisLine(RectTransform parent, float x, float y, float w, float h)
-    {
-        NemesisSaveData d = NemesisSave.Data;
-        Image card = Panel(parent, "NemesisLine", x, y, w, h, 12, 2, VioletCard, Violet);
-        MakeButton(card, OpenDossier);
-        Label(card.rectTransform, "YOUR NEMESIS", fExtra, 11, Pink, TextAnchor.MiddleLeft, 16, 7, w - 60, 18);
-        string line = "Duryodhana  ·  Rank " + d.rank;
-        if (NemesisSave.EvolvedToday) line += "  ·  <color=" + Html(VioletLight) + ">New: " + TitleCase(d.evolvedTonight) + "</color>";
-        else if (d.runs == 0) line += "  ·  <color=" + Html(TextDim) + ">Not met yet</color>";
-        Text t = Label(card.rectTransform, line, fSemi, 17, TextMain, TextAnchor.MiddleLeft, 16, 24, w - 60, 28);
-        t.horizontalOverflow = HorizontalWrapMode.Wrap;
-        FitText(t, 12, 17);
-        Icon(card.rectTransform, "icon_chevron", w - 38, (h - 22) / 2f, 22, 22, VioletLight);
-    }
-
-    static string NemesisStats(NemesisSaveData d)
-    {
-        string s = "Rank " + d.rank;
-        if (d.hardened) s += " · Hardened";
-        if (d.runs > 0) s += " · You " + d.youBeatIt + ", It " + d.beatYou;
-        return s;
-    }
-
-    static void GetNews(NemesisSaveData d, out string head, out string big, out string body)
-    {
+        // Learned from your last fight
+        FlowBox(card.transform, 1, VioletLine);
+        List<string> lines = d.lastLearnedLines;
         if (d.runs == 0)
         {
-            head = "Not met yet";
-            big = "Watching";
-            body = "Survive the waves. It studies how you move, then comes for you.";
+            FlowText(card.transform, "Not met yet", fMedium, 14, TextDim);
+            FlowText(card.transform, "Survive the waves. It studies how you move, then comes for you.", fMedium, 15, TextMain);
         }
-        else if (NemesisSave.EvolvedToday)
+        else if (lines.Count == 0)
         {
-            head = "New overnight";
-            big = TitleCase(d.evolvedTonight);
-            body = d.evolvedReason;
-        }
-        else if (d.lastLearnedLines.Count > 0)
-        {
-            head = "Learned last run";
-            big = null;
-            body = d.lastLearnedLines[0] + ".";
+            FlowText(card.transform, "Learned from your last fight", fMedium, 14, TextDim);
+            FlowText(card.transform, "Nothing yet. It needs a longer fight to read you.", fMedium, 15, TextMain);
         }
         else
         {
-            head = "Last run";
-            big = null;
-            body = "It is still studying you.";
+            FlowText(card.transform, "Learned from your last fight", fMedium, 14, TextDim);
+            int n = Mathf.Min(3, lines.Count);
+            for (int i = 0; i < n; i++)
+                FlowText(card.transform, HighlightNumbers(lines[i]), fMedium, 15, TextMain).lineSpacing = 0.95f;
         }
     }
 
-    static string TitleCase(string s) =>
-        string.IsNullOrEmpty(s) ? "" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(s.ToLowerInvariant());
+    // Phone version: portrait, name + rank, next evolution and one learned line. Tap = Dossier.
+    void NemesisCompact(RectTransform parent, float x, float y, float w, float h)
+    {
+        NemesisSaveData d = NemesisSave.Data;
+        Image card = Panel(parent, "NemesisCard", x, y, w, h, 14, 2, VioletCard, Violet);
+        MakeButton(card, OpenDossier).transition = Selectable.Transition.None;
+        RectTransform cr = card.rectTransform;
+        float pic = h - 20;
+        Icon(cr, "nemesis_duryodhana", 8, 10, pic, pic, Color.white);
+        float tx = pic + 16, tw = w - tx - 14;
+        Label(cr, "YOUR NEMESIS", fExtra, 11, Pink, TextAnchor.MiddleLeft, tx, 10, tw, 16);
+        Text name = Label(cr, NemesisName + "  <size=13><color=" + Html(VioletLight) + ">Rank " + d.rank + "</color></size>",
+                          fExtra, 21, TextMain, TextAnchor.MiddleLeft, tx, 26, tw, 26);
+        FitText(name, 14, 21);
+        Label(cr, "Next evolution", fMedium, 13, TextDim, TextAnchor.MiddleLeft, tx, 54, tw, 20);
+        evoText = Label(cr, "", fExtra, 14, TextMain, TextAnchor.MiddleRight, tx, 54, tw, 20);
+        string learned = d.runs == 0 ? "Not met yet. It studies how you move."
+                       : d.lastLearnedLines.Count > 0 ? HighlightNumbers(d.lastLearnedLines[0]) : "It is still reading you.";
+        Text lt = Label(cr, learned, fMedium, 13, TextMain, TextAnchor.UpperLeft, tx, 78, tw, h - 86);
+        lt.horizontalOverflow = HorizontalWrapMode.Wrap;
+        lt.verticalOverflow = VerticalWrapMode.Truncate;
+    }
+
+    // "You dashed left 72% of the time" -> the numbers in bold yellow, like the mockup.
+    static string HighlightNumbers(string s) =>
+        Regex.Replace(s, @"\d+(\.\d+)?%?", m => "<b><color=" + Html(Yellow) + ">" + m.Value + "</color></b>");
 
     // ================= Live values =================
     void RefreshLive()
     {
-        NemesisSaveData d = NemesisSave.Data;
-        if (coinText != null) coinText.text = FormatCoins(CoinWallet.Coins);
-        if (tricksText != null) tricksText.text = d.stolenTricks.Count + " / " + Enum.GetValues(typeof(NemesisTrait)).Length;
-        if (dayText != null) dayText.text = "Day " + NemesisSave.DayNumber;
-        if (timerText != null)
-        {
-            string hl = Html(TextMain);
-            if (d.runs == 0) timerText.text = tall ? "Fight to meet it" : "Fight to meet your Nemesis";
-            else if (d.lastPlayDay == NemesisSave.Today)
-            {
-                // It evolves the first time the game opens on a new day after a run.
-                TimeSpan left = DateTime.Now.Date.AddDays(1) - DateTime.Now;
-                string tl = left.TotalHours >= 1 ? (int)left.TotalHours + "h " + left.Minutes + "m" : left.Minutes + "m " + left.Seconds + "s";
-                timerText.text = (tall ? "Evolves in " : "Next evolution in ") + "<color=" + hl + ">" + tl + "</color>";
-            }
-            else timerText.text = tall ? "Fight to teach it" : "Fight today, it learns tonight";
-        }
+        if (coinText != null) coinText.text = FormatNum(CoinWallet.Coins);
+        if (evoText != null) evoText.text = NextEvolutionText();
     }
 
-    static string FormatCoins(int c) => c.ToString("N0", CultureInfo.InvariantCulture);
+    // It evolves the first time the game opens on a new day after a run (NemesisSave.TryEvolve).
+    static string NextEvolutionText()
+    {
+        NemesisSaveData d = NemesisSave.Data;
+        if (d.runs == 0) return "After your first fight";
+        if (d.lastPlayDay != NemesisSave.Today) return "Fight today";
+        TimeSpan left = DateTime.Now.Date.AddDays(1) - DateTime.Now;
+        return left.TotalHours >= 1 ? (int)left.TotalHours + "h " + left.Minutes + "m" : left.Minutes + "m " + left.Seconds + "s";
+    }
 
-    // ================= Overlays: Tricks, Settings =================
+    static string FormatNum(int c) => c.ToString("N0", CultureInfo.InvariantCulture);
+
+    // ================= Overlays: Inventory, Tricks, Fight stats, Settings =================
+    void OpenInventory()
+    {
+        Click();
+        RectTransform p = OpenOverlay("Inventory");
+        FlowText(p, "Gear and items will live here. Not decided yet.", fMedium, 16, TextDim);
+    }
+
     void OpenTricks()
     {
         Click();
         NemesisSaveData d = NemesisSave.Data;
-        RectTransform p = OpenOverlay("Stolen tricks  " + d.stolenTricks.Count + " / " + Enum.GetValues(typeof(NemesisTrait)).Length);
-        FlowText(p, "Beat your Nemesis to steal one of its tricks. Each one makes every run a little stronger.", fMedium, 15, TextDim);
+        RectTransform p = OpenOverlay("Tricks  " + d.stolenTricks.Count + " / " + TrickCount);
+        FlowText(p, "Beat your Nemesis to steal one of its tricks. Each one is a permanent buff, on in every run.", fMedium, 15, TextDim);
         foreach (NemesisTrait t in Enum.GetValues(typeof(NemesisTrait)))
         {
             string n = t.ToString();
-            bool have = d.stolenTricks.Contains(n);
-            if (have) FlowText(p, NemesisSave.TrickPerk(n), fSemi, 17, CyanLight);
+            if (d.stolenTricks.Contains(n)) FlowText(p, NemesisSave.TrickPerk(n), fSemi, 17, CyanLight);
             else FlowText(p, "Locked  ·  beat a Nemesis that is a " + TitleCase(NemesisDirector.TraitName(t)), fMedium, 16, TextMuted);
         }
     }
+
+    void OpenStats()
+    {
+        Click();
+        NemesisSaveData d = NemesisSave.Data;
+        RectTransform p = OpenOverlay("Fight stats");
+        StatRow(p, "Fights", FormatNum(d.runs));
+        StatRow(p, "Enemies killed", FormatNum(d.totalKills));
+        StatRow(p, "You beat the Nemesis", FormatNum(d.youBeatIt));
+        StatRow(p, "It beat you", FormatNum(d.beatYou));
+        StatRow(p, "Longest fight", FormatTime(d.bestTime));
+        StatRow(p, "Tricks stolen", d.stolenTricks.Count + " / " + TrickCount);
+        if (d.lastBuild.Count > 0)
+            FlowText(p, "Last build: " + string.Join(", ", d.lastBuild), fMedium, 14, TextDim);
+    }
+
+    static void StatRow(RectTransform parent, string label, string value)
+    {
+        RectTransform row = FlowRow(parent, 30);
+        Stretch(Label(row, label, fMedium, 17, TextDim, TextAnchor.MiddleLeft, 0, 0, 10, 30).rectTransform);
+        Stretch(Label(row, value, fExtra, 20, Yellow, TextAnchor.MiddleRight, 0, 0, 10, 30).rectTransform);
+    }
+
+    static string FormatTime(float t)
+    {
+        int s = Mathf.FloorToInt(t);
+        return (s / 60) + ":" + (s % 60).ToString("00");
+    }
+
+    static string TitleCase(string s) =>
+        string.IsNullOrEmpty(s) ? "" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(s.ToLowerInvariant());
 
     void OpenSettings()
     {
@@ -592,11 +594,12 @@ public class MainScreen : MonoBehaviour
             b.text = "Sound: " + (GameManager.Muted ? "Off" : "On") + "   (M)";
             Click();
         });
+        FlowButton(p, "Nemesis Dossier", Violet, VioletLight, b => OpenDossier());
         if (GameManager.ShowDebug)
         {
             FlowText(p, "Testing (editor and development builds only)", fMedium, 13, TextMuted);
-            FlowButton(p, "Simulate next day  >>", NavBorder, TextDim, b => { NemesisSave.SimulateNextDay(); Click(); Rebuild(); });
-            FlowButton(p, "Reset save", NavBorder, TextDim, b => { NemesisSave.ResetAll(); Click(); Rebuild(); });
+            FlowButton(p, "Simulate next day  >>", CardBorder, TextDim, b => { NemesisSave.SimulateNextDay(); Click(); Rebuild(); });
+            FlowButton(p, "Reset save", CardBorder, TextDim, b => { NemesisSave.ResetAll(); Click(); Rebuild(); });
         }
         FlowText(p, "Controls: WASD move · Mouse aim · Hold left-click shoot · Space dash", fMedium, 14, TextDim);
     }
@@ -654,7 +657,7 @@ public class MainScreen : MonoBehaviour
     void BuildToast()
     {
         float tw = Mathf.Min(560f, W - 32f);
-        float ty = tall ? H - 72 - 64 : H - 80;
+        float ty = tall ? H - 76 - 64 : H - 80;
         Image bg = Panel(root, "Toast", (W - tw) / 2f, ty, tw, 48, 12, 1, Hex(0x151821, 0.95f), Brass);
         bg.raycastTarget = false;
         toast = bg.rectTransform;
@@ -673,6 +676,34 @@ public class MainScreen : MonoBehaviour
         toast.SetAsLastSibling();
         toastGroup.alpha = 1f;
         toastTimer = 2.6f;
+    }
+
+    // ---------------- Layout helpers for the Nemesis card ----------------
+    // An empty row of fixed height inside a VerticalLayoutGroup; children are placed inside it.
+    static RectTransform FlowRow(Transform parent, float h)
+    {
+        var go = new GameObject("Row", typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var le = go.AddComponent<LayoutElement>();
+        le.minHeight = le.preferredHeight = h;
+        return (RectTransform)go.transform;
+    }
+
+    // Centre a child horizontally in its row (y from the top).
+    static void Centered(RectTransform rt, float w, float h, float y)
+    {
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0, -y);
+        rt.sizeDelta = new Vector2(w, h);
+    }
+
+    static void Stretch(RectTransform rt)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
     }
 
     // ================= uGUI helpers =================

@@ -13,6 +13,7 @@ public class NemesisSaveData
     public int beatYou;          // times the Nemesis killed the player
     public int youBeatIt;        // times the player defeated the Nemesis
     public int runs;
+    public int totalKills;       // every enemy killed, all runs (main screen's Fight stats)
     public float bestTime;
 
     public int dayOffset;        // + days added by "Simulate next day"
@@ -128,10 +129,11 @@ public static class NemesisSave
     }
 
     public static void RecordRun(bool won, bool foughtNemesis, float time, PlayProfile p,
-                                 List<string> learnedLines, IReadOnlyList<NemesisTrait> traits, List<string> build)
+                                 List<string> learnedLines, IReadOnlyList<NemesisTrait> traits, List<string> build, int kills = 0)
     {
         NemesisSaveData d = Data;
         d.runs++;
+        d.totalKills += Mathf.Max(0, kills);
         d.lastPlayDay = Today;
         if (string.IsNullOrEmpty(d.firstPlayDay)) d.firstPlayDay = Today;
         d.bestTime = Mathf.Max(d.bestTime, time);

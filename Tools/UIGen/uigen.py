@@ -45,6 +45,9 @@ ICONS = {
     "icon_settings": '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1'
                      'M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     "icon_eye": '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    # Bag (inventory) and bar chart (fight stats), for the simple main screen
+    "icon_bag": '<path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    "icon_stats": '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     "icon_close": '<path d="M6 6l12 12M18 6L6 18"/>',
     "icon_chevron": '<path d="M9 6l6 6-6 6"/>',
 }
