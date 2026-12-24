@@ -2,7 +2,7 @@ using UnityEditor;
 
 // GRUDGE - Import settings for the main screen's art in Assets/Resources/UI/.
 // Keeps icons sharp and un-resized (no mipmaps, no power-of-two scaling, no compression
-// artefacts on thin lines). The marigold toran tile repeats; everything else clamps.
+// artefacts on thin lines). Edges clamp.
 public class GrudgeUITextureImport : AssetPostprocessor
 {
     const string Folder = "Assets/Resources/UI/";
@@ -18,7 +18,7 @@ public class GrudgeUITextureImport : AssetPostprocessor
         ti.npotScale = TextureImporterNPOTScale.None;
         ti.textureCompression = TextureImporterCompression.Uncompressed;
         ti.filterMode = UnityEngine.FilterMode.Bilinear;
-        ti.wrapMode = assetPath.Contains("toran_tile") ? UnityEngine.TextureWrapMode.Repeat : UnityEngine.TextureWrapMode.Clamp;
+        ti.wrapMode = UnityEngine.TextureWrapMode.Clamp;
         ti.maxTextureSize = 2048;
     }
 }

@@ -1,22 +1,16 @@
-"""GRUDGE - builds the main screen's icons and ornaments as PNGs.
+"""GRUDGE - builds the main screen's icons as PNGs.
 
 Writes into Assets/Resources/UI/Main/ (MainScreen.cs loads them with Resources.Load).
 Most icons are drawn WHITE so the game can tint them; the coin and portrait keep their colours.
-The Devanagari word बैर is shaped here (Pillow + libraqm) so Unity doesn't need Indic text shaping.
 
-Needs: pip install cairosvg pillow   (Pillow built with libraqm for बैर)
-Fonts: Assets/Resources/UI/Fonts/ holds the Latin subsets Unity uses; बैर needs the full
-       Yatra One, pass it with --yatra (download from github.com/google/fonts, ofl/yatraone).
-
-Run from the repo root:  python Tools/UIGen/uigen.py --yatra path/to/YatraOne-Regular.ttf
+Needs: pip install cairosvg pillow
+Run from the repo root:  python Tools/UIGen/uigen.py
 """
-import argparse
 import io
-import math
 import os
 
 import cairosvg
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image
 
 OUT = os.path.join("Assets", "Resources", "UI", "Main")
 
@@ -74,27 +68,6 @@ def build_icons():
     svg_png("portrait_arjuna", portrait, 120, 164)
 
 
-def build_mandala():
-    parts = ['<g fill="none" stroke="#FFFFFF" stroke-width="1.5"><circle r="190"/><circle r="150"/><circle r="100"/><circle r="40"/>']
-    for count, cy, rx, ry in [(16, -170, 14, 26), (12, -125, 12, 24), (8, -70, 12, 28)]:
-        for i in range(count):
-            parts.append('<ellipse cx="0" cy="%d" rx="%d" ry="%d" transform="rotate(%.2f 0 0)"/>' % (cy, rx, ry, 360.0 * i / count))
-    parts.append("</g>")
-    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400">%s</svg>' % "".join(parts)
-    svg_png("mandala", svg, 1024, 1024)
-
-
-def build_toran():
-    # One tile of the marigold garland: a string with two hanging flowers (brass, then saffron).
-    # 40 x 28 units, drawn at 4x. MainScreen tiles it across the screen (wrap mode Repeat).
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 28">'
-           '<path d="M0 3 L40 3" stroke="#6B5A3A" stroke-width="1.5"/>'
-           '<circle cx="10" cy="6" r="5" fill="#B8893E"/><path d="M10 14 l-3 8 l6 0 z" fill="#4F6B3A"/>'
-           '<circle cx="30" cy="10" r="5" fill="#C77A2A"/><path d="M30 18 l-3 8 l6 0 z" fill="#4F6B3A"/>'
-           '</svg>')
-    svg_png("toran_tile", svg, 160, 112)
-
-
 def build_arch():
     # Temple arch over the Fight button (white, tinted brass in game). 346 x 40 view box.
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 350 44">'
@@ -104,28 +77,8 @@ def build_arch():
     svg_png("arch", svg, 1050, 132)
 
 
-def build_bair(yatra_path):
-    if not features.check("raqm"):
-        raise SystemExit("Pillow needs libraqm to shape Devanagari (बैर).")
-    font = ImageFont.truetype(yatra_path, 160, layout_engine=ImageFont.Layout.RAQM)
-    text = "बैर"
-    box = font.getbbox(text, language="hi")
-    pad = 12
-    w, h = box[2] - box[0] + pad * 2, box[3] - box[1] + pad * 2
-    img = Image.new("RGBA", (w, h), (255, 255, 255, 0))
-    ImageDraw.Draw(img).text((pad - box[0], pad - box[1]), text, font=font, fill=(255, 255, 255, 255), language="hi")
-    img.save(os.path.join(OUT, "title_bair.png"))
-    print("title_bair.png", w, "x", h)
-
-
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--yatra", required=True, help="Full YatraOne-Regular.ttf (with Devanagari)")
-    a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     build_icons()
-    build_mandala()
-    build_toran()
     build_arch()
-    build_bair(a.yatra)
     print("UI art written to", OUT)

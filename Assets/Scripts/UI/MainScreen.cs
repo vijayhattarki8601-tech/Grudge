@@ -8,22 +8,20 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
-// GRUDGE - The main (start) screen. Matches mockup "1c. Main screen, simple (web)".
+// GRUDGE - The main (start) screen. Matches mockup "1d. Title screen, clean (web)".
 // Built entirely in code with uGUI, so it needs no scene or prefab setup:
 // GameManager.Start calls MainScreen.Open().
 //
-// Three sections under a top bar (GRUDGE बैर, coins, settings) and a marigold toran:
+// Three sections under a top bar (GRUDGE, coins, settings), centred vertically:
 //   LEFT   "You": Inventory, Tricks (stolen from the Nemesis, permanent buffs), Fight stats
-//   CENTRE the arena icon (sun), "Arena 1", "Sun Courtyard" and a big chunky PLAY button
-//   RIGHT  "Your Nemesis": portrait, name, rank, next evolution time, what it learned last fight
+//   CENTRE "Arena 1", "Sun Courtyard" and a big chunky PLAY button
+//   RIGHT  "Your Nemesis": name, rank, next evolution time, what it learned last fight
 // Two layouts, picked from the window shape and rebuilt whenever the window changes size:
 //   WIDE (landscape, web) as above. TALL (portrait, phones): arena + PLAY on top, a compact
 //   Nemesis card, and the left section becomes a bottom tab bar.
 //
-// Art: Assets/Resources/UI/Main (icons from Tools/UIGen/uigen.py; arena_sun and
-// nemesis_duryodhana are the pictures from the mockup). Fonts: Assets/Resources/UI/Fonts
-// (Yatra One + Baloo 2, Latin subsets, SIL OFL). बैर is a pre-shaped image, because Unity's
-// text renderers don't shape Indic scripts.
+// Art: icons only, in Assets/Resources/UI/Main (from Tools/UIGen/uigen.py).
+// Fonts: Assets/Resources/UI/Fonts (Yatra One + Baloo 2, Latin subsets, SIL OFL).
 // WebGL-safe: no threads, no file access; the save is PlayerPrefs (NemesisSave, CoinWallet).
 public class MainScreen : MonoBehaviour
 {
@@ -42,7 +40,7 @@ public class MainScreen : MonoBehaviour
         I = null;
     }
 
-    const string NemesisName = "Duryodhana";
+    const string NemesisName = "Overlord";
     const string ArenaName = "Sun Courtyard";
 
     // ---------------- Palette (from the mockup) ----------------
@@ -70,7 +68,6 @@ public class MainScreen : MonoBehaviour
     static readonly Color RankChip = Hex(0x3A1650);
     static readonly Color Pink = Hex(0xFF2E97);
     static readonly Color Yellow = Hex(0xFFE14D);
-    static readonly Color Mandala = Hex(0xC9A87C, 0.12f);
 
     static Color Hex(int rgb, float a = 1f) =>
         new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, a);
@@ -257,15 +254,20 @@ public class MainScreen : MonoBehaviour
     // ---------------- WIDE (landscape / web) ----------------
     void BuildWide()
     {
-        Icon(root, "mandala", W / 2f - 450f, H * 0.57f - 450f, 900f, 900f, Mandala);
-        TopBarAndToran(72, 32, 36, 25, 44, 18);
+        const float barH = 72;
+        BuildTopBar(barH, 32, 36, 44, 18);
 
-        float top = 126;
+        // All three sections share one vertical centre, between the top bar and the bottom edge.
+        float midY = barH + (H - barH) / 2f;
+
         // LEFT: You
         float leftW = 300;
-        Label(root, "YOU", fExtra, 14, CyanLight, TextAnchor.MiddleLeft, 32, top, leftW, 20);
-        float y = top + 32;
-        foreach (var e in LeftEntries())
+        var entries = LeftEntries();
+        float leftH = 32 + entries.Count * 76 + (entries.Count - 1) * 12;
+        float y = midY - leftH / 2f;
+        Label(root, "YOU", fExtra, 14, CyanLight, TextAnchor.MiddleLeft, 32, y, leftW, 20);
+        y += 32;
+        foreach (var e in entries)
         {
             StatCard(root, 32, y, leftW, 76, e);
             y += 76 + 12;
@@ -273,31 +275,27 @@ public class MainScreen : MonoBehaviour
 
         // RIGHT: Your Nemesis
         float cardW = 310;
-        NemesisCard(root, W - 32 - cardW, top, cardW, H - top - 24);
+        NemesisCard(root, W - 32 - cardW, midY, cardW);
 
         // CENTRE: arena + PLAY, centred between the two side sections
         float l = 32 + leftW + 24, r = W - 32 - cardW - 24;
         float colW = r - l, cx = (l + r) / 2f;
-        float sun = Mathf.Clamp(H - 116 - 24 - 24 - 6 - 50 - 22 - 120 - 40, 120, 191);
-        float blockH = sun + 10 + 20 + 6 + 50 + 32 + 120;
-        y = Mathf.Max(top - 10, 72 + (H - 72 - blockH) / 2f);
-        Icon(root, "arena_sun", cx - sun / 2f, y, sun, sun, Color.white);
-        y += sun + 10;
+        const float playH = 112;
+        y = midY - (26 + 50 + 32 + playH) / 2f;
         Label(root, "ARENA 1", fSemi, 15, Brass, TextAnchor.MiddleCenter, l, y, colW, 20);
         y += 26;
         Text title = Label(root, ArenaName, fYatra, 44, Parchment, TextAnchor.MiddleCenter, l, y, colW, 50);
         FitText(title, 28, 44);
         y += 50 + 32;
         float pw = Mathf.Min(400f, colW);
-        PlayButton(root, cx - pw / 2f, y, pw, 112, 60);
+        PlayButton(root, cx - pw / 2f, y, pw, playH, 60);
     }
 
     // ---------------- TALL (portrait / phones) ----------------
     void BuildTall()
     {
-        const float tabH = 76;
-        Icon(root, "mandala", W / 2f - 300f, H * 0.3f - 300f, 600f, 600f, Mandala);
-        TopBarAndToran(60, 14, 28, 20, 40, 15);
+        const float barH = 60, tabH = 76;
+        BuildTopBar(barH, 14, 28, 40, 15);
 
         // Bottom tab bar = the "You" section
         Box(root, "TabBar", 0, H - tabH, W, tabH, Hex(0x12141B, 0.96f));
@@ -312,14 +310,11 @@ public class MainScreen : MonoBehaviour
         float cardY = H - tabH - 16 - cardH;
         NemesisCompact(root, 16, cardY, W - 32, cardH);
 
-        // Arena + PLAY in the space between the toran and the card
-        float top = 108, bottom = cardY - 16;
+        // Arena + PLAY, centred in the space between the top bar and the card
+        float top = barH + 16, bottom = cardY - 16;
         float pw = Mathf.Min(340f, W - 48f), ph = 96;
-        float sun = Mathf.Clamp(bottom - top - (8 + 20 + 4 + 44 + 24 + ph + 8), 90, 170);
-        float blockH = sun + 8 + 20 + 4 + 44 + 24 + ph + 8;
+        float blockH = 24 + 44 + 24 + ph + 8;
         float y = top + Mathf.Max(0f, (bottom - top - blockH) / 2f);
-        Icon(root, "arena_sun", W / 2f - sun / 2f, y, sun, sun, Color.white);
-        y += sun + 8;
         Label(root, "ARENA 1", fSemi, 14, Brass, TextAnchor.MiddleCenter, 16, y, W - 32, 20);
         y += 24;
         Text title = Label(root, ArenaName, fYatra, 38, Parchment, TextAnchor.MiddleCenter, 16, y, W - 32, 44);
@@ -329,21 +324,12 @@ public class MainScreen : MonoBehaviour
     }
 
     // ================= Pieces =================
-    // Top bar: GRUDGE बैर on the left, coins and settings on the right. Then the toran.
-    void TopBarAndToran(float barH, float pad, int titleSize, float bairH, float pillH, int pillFont)
+    // Top bar: GRUDGE on the left, coins and settings on the right.
+    void BuildTopBar(float barH, float pad, int titleSize, float pillH, int pillFont)
     {
         Box(root, "TopBar", 0, 0, W, barH, TopBar);
         Box(root, "TopBarLine", 0, barH, W, 2, BrassDark);
-
-        Text t = Label(root, "GRUDGE", fYatra, titleSize, Parchment, TextAnchor.MiddleLeft, pad, 0, 400, barH);
-        float tw = t.preferredWidth;
-        Place(t.rectTransform, pad, 0, tw + 4, barH);
-        Texture2D bt = Tex("title_bair");
-        if (bt != null)
-        {
-            float bw = bairH * bt.width / (float)bt.height;
-            Icon(root, "title_bair", pad + tw + titleSize * 0.3f, barH / 2f - bairH * 0.5f, bw, bairH, Brass);
-        }
+        Label(root, "GRUDGE", fYatra, titleSize, Parchment, TextAnchor.MiddleLeft, pad, 0, 400, barH);
 
         float x = W - pad;
         x -= pillH;
@@ -351,13 +337,6 @@ public class MainScreen : MonoBehaviour
         float cw = tall ? 104 : 130;
         x -= 12 + cw;
         coinText = CoinPill(root, x, (barH - pillH) / 2f, cw, pillH, pillFont);
-
-        Texture2D toran = Tex("toran_tile");
-        if (toran != null)
-        {
-            RawImage ri = Icon(root, "toran_tile", 0, barH + 2, W, 24, new Color(1, 1, 1, 0.75f));
-            ri.uvRect = new Rect(0, 0, W / 34f, 1);
-        }
     }
 
     Text CoinPill(RectTransform parent, float x, float y, float w, float h, int fontSize)
@@ -426,10 +405,12 @@ public class MainScreen : MonoBehaviour
     }
 
     // ---------------- Nemesis ----------------
-    void NemesisCard(RectTransform parent, float x, float y, float w, float maxH)
+    // The card grows with its text, so it is placed by its vertical centre (midY).
+    void NemesisCard(RectTransform parent, float x, float midY, float w)
     {
         NemesisSaveData d = NemesisSave.Data;
-        Image card = Panel(parent, "NemesisCard", x, y, w, 300, 14, 2, VioletCard, Violet);
+        Image card = Panel(parent, "NemesisCard", x, midY, w, 300, 14, 2, VioletCard, Violet);
+        card.rectTransform.pivot = new Vector2(0, 0.5f);
         MakeButton(card, OpenDossier).transition = Selectable.Transition.None;   // whole card opens the Dossier
         var v = card.gameObject.AddComponent<VerticalLayoutGroup>();
         v.padding = new RectOffset(22, 22, 20, 20);
@@ -441,20 +422,17 @@ public class MainScreen : MonoBehaviour
 
         FlowText(card.transform, "YOUR NEMESIS", fExtra, 13, Pink);
 
-        // Portrait, name, rank chip (centred)
-        float pic = Mathf.Clamp(maxH - 380f, 110f, 199f);
-        RectTransform picRow = FlowRow(card.transform, pic);
-        Centered(Icon(picRow, "nemesis_duryodhana", 0, 0, pic, pic, Color.white).rectTransform, pic, pic, 0);
-        Text name = FlowText(card.transform, NemesisName, fExtra, 28, TextMain);
-        name.alignment = TextAnchor.MiddleCenter;
-        RectTransform chipRow = FlowRow(card.transform, 26);
+        // Name on the left, rank chip on the right (the name shrinks if the chip is long)
+        RectTransform nameRow = FlowRow(card.transform, 40);
+        float rowW = w - 44;
         string rank = "Rank " + d.rank + (d.hardened ? " · Hardened" : "");
-        Text probe = Label(chipRow, rank, fExtra, 14, VioletLight, TextAnchor.MiddleCenter, 0, 0, 200, 26);
-        float chipW = probe.preferredWidth + 22;
-        Image chip = Panel(chipRow, "Rank", 0, 0, chipW, 26, 12, 0, RankChip, RankChip);
-        Centered(chip.rectTransform, chipW, 26, 0);
-        probe.transform.SetParent(chip.transform, false);
-        Place(probe.rectTransform, 0, 0, chipW, 26);
+        Text chipText = Label(nameRow, rank, fExtra, 14, VioletLight, TextAnchor.MiddleCenter, 0, 0, 200, 26);
+        float chipW = chipText.preferredWidth + 22;
+        Image chip = Panel(nameRow, "Rank", rowW - chipW, 7, chipW, 26, 12, 0, RankChip, RankChip);
+        chipText.transform.SetParent(chip.transform, false);
+        Place(chipText.rectTransform, 0, 0, chipW, 26);
+        Text name = Label(nameRow, NemesisName, fExtra, 34, TextMain, TextAnchor.MiddleLeft, 0, 0, rowW - chipW - 10, 40);
+        FitText(name, 16, 34);
 
         // Next evolution
         FlowBox(card.transform, 1, VioletLine);
@@ -485,16 +463,14 @@ public class MainScreen : MonoBehaviour
         }
     }
 
-    // Phone version: portrait, name + rank, next evolution and one learned line. Tap = Dossier.
+    // Phone version: name + rank, next evolution and one learned line. Tap = Dossier.
     void NemesisCompact(RectTransform parent, float x, float y, float w, float h)
     {
         NemesisSaveData d = NemesisSave.Data;
         Image card = Panel(parent, "NemesisCard", x, y, w, h, 14, 2, VioletCard, Violet);
         MakeButton(card, OpenDossier).transition = Selectable.Transition.None;
         RectTransform cr = card.rectTransform;
-        float pic = h - 20;
-        Icon(cr, "nemesis_duryodhana", 8, 10, pic, pic, Color.white);
-        float tx = pic + 16, tw = w - tx - 14;
+        float tx = 16, tw = w - 32;
         Label(cr, "YOUR NEMESIS", fExtra, 11, Pink, TextAnchor.MiddleLeft, tx, 10, tw, 16);
         Text name = Label(cr, NemesisName + "  <size=13><color=" + Html(VioletLight) + ">Rank " + d.rank + "</color></size>",
                           fExtra, 21, TextMain, TextAnchor.MiddleLeft, tx, 26, tw, 26);
@@ -687,15 +663,6 @@ public class MainScreen : MonoBehaviour
         var le = go.AddComponent<LayoutElement>();
         le.minHeight = le.preferredHeight = h;
         return (RectTransform)go.transform;
-    }
-
-    // Centre a child horizontally in its row (y from the top).
-    static void Centered(RectTransform rt, float w, float h, float y)
-    {
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.anchoredPosition = new Vector2(0, -y);
-        rt.sizeDelta = new Vector2(w, h);
     }
 
     static void Stretch(RectTransform rt)
