@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // GRUDGE - Duryodhana's gada slam: a crack that splits the floor along a straight line.
-// 1. Telegraph: a thin magenta line shows where it will run (same warning colour as danger zones).
+// 1. Telegraph: a thin cherry red laser shows where it will run: a pale hot core with a red glow
+//    around it, flickering just before the slam. Look is set on the Nemesis (Slam Warning Laser).
 // 2. Release (the slam): the crack races out from the gada, throwing up rock chunks with
 //    golden lightning flickering in the split. Touching the moving front hurts once.
 // Dash i-frames work against it as usual. Materials live in Resources/Gada.
@@ -24,8 +25,40 @@ public class GadaCrack : MonoBehaviour
     Health playerHealth;
     readonly List<Piece> pieces = new List<Piece>();
 
-    static Material glowMat, rockMat, teleMat;
+    static Material glowMat, rockMat;
+    static Material laserOuterMat, laserGlowMat, laserCoreMat;
     static Mesh cubeMesh;
+
+    // How the warning laser looks. Edit it on the Nemesis object, under "Slam Warning Laser".
+    [System.Serializable]
+    public class LaserStyle
+    {
+        [Tooltip("Width of the bright centre line, in metres. 0.03 reads as a ~2 px laser.")]
+        public float coreWidth = 0.03f;
+        [Tooltip("Width of the red glow around the centre line.")]
+        public float glowWidth = 0.08f;
+        [Tooltip("Width of the faint deep-red edge, the outermost layer. Set to 0 to hide it.")]
+        public float outerWidth = 0.14f;
+        [Tooltip("Colour of the bright centre line (pale red, almost white).")]
+        public Color coreColor = new Color32(0xFF, 0xD6, 0xDA, 0xFF);   // #FFD6DA
+        [Tooltip("Colour of the glow around the centre (cherry red).")]
+        public Color glowColor = new Color32(0xD2, 0x04, 0x2D, 0xFF);   // #D2042D
+        [Tooltip("Colour of the outer edge (deep red).")]
+        public Color outerColor = new Color32(0x9B, 0x11, 0x1E, 0xFF);  // #9B111E
+        [Tooltip("How strongly the core and glow shine. Higher = brighter (and more bloom, if bloom is on).")]
+        public float brightness = 2f;
+        [Tooltip("The laser flickers for this many seconds right before the slam. 0 = no flicker.")]
+        public float flickerTime = 0.15f;
+        [Tooltip("Flickers per second during the flicker.")]
+        public float flickerSpeed = 30f;
+        [Tooltip("Gentle shimmer of the width while the laser is up (0 = steady).")]
+        public float shimmer = 0.15f;
+    }
+
+    public static LaserStyle Style = new LaserStyle();
+    LaserStyle style;
+    Transform laserCore, laserGlow, laserOuter;
+    float slamAt = -1f;
 
     class Piece { public Transform t; public float born; public bool rock; public Vector3 baseScale; public float baseY; }
 
@@ -57,11 +90,53 @@ public class GadaCrack : MonoBehaviour
 
         if (showTelegraph && length > 0.1f)
         {
-            telegraph = MakeCube(teleMat, false).transform;
-            telegraph.position = origin + dir * (length * 0.5f) + Vector3.up * 0.03f;
+            style = Style ?? new LaserStyle();
+            ApplyLaserColours(style);
+            // Three flat strips stacked a hair apart (no transparency, so it is safe in WebGL):
+            // deep red edge at the bottom, cherry glow on it, the pale hot core on top.
+            telegraph = new GameObject("SlamLaser").transform;
+            telegraph.SetParent(transform, false);
+            telegraph.position = origin + dir * (length * 0.5f);
             telegraph.rotation = Quaternion.LookRotation(dir);
-            telegraph.localScale = new Vector3(0.25f, 0.02f, length);
+            laserOuter = MakeStrip(laserOuterMat, 0.022f);
+            laserGlow = MakeStrip(laserGlowMat, 0.030f);
+            laserCore = MakeStrip(laserCoreMat, 0.038f);
+            SetLaserWidths(1f, 1f, true);
         }
+    }
+
+    // Tell the line when the slam lands, so it can flicker just before it.
+    public void SetSlamIn(float seconds) { slamAt = Time.time + Mathf.Max(0f, seconds); }
+
+    Transform MakeStrip(Material m, float y)
+    {
+        Transform t = MakeCube(m, false).transform;
+        t.SetParent(telegraph, false);
+        t.localPosition = new Vector3(0f, y, 0f);
+        t.localRotation = Quaternion.identity;
+        return t;
+    }
+
+    void SetLaserWidths(float coreK, float glowK, bool coreOn)
+    {
+        if (laserOuter) { laserOuter.localScale = new Vector3(style.outerWidth * glowK, 0.004f, length); laserOuter.gameObject.SetActive(style.outerWidth > 0.001f); }
+        if (laserGlow) laserGlow.localScale = new Vector3(style.glowWidth * glowK, 0.004f, length);
+        if (laserCore) { laserCore.localScale = new Vector3(style.coreWidth * coreK, 0.004f, length); laserCore.gameObject.SetActive(coreOn); }
+    }
+
+    static void ApplyLaserColours(LaserStyle s)
+    {
+        SetGlowColour(laserOuterMat, s.outerColor, s.brightness * 0.5f);
+        SetGlowColour(laserGlowMat, s.glowColor, s.brightness);
+        SetGlowColour(laserCoreMat, s.coreColor, s.brightness * 1.5f);
+    }
+
+    static void SetGlowColour(Material m, Color c, float shine)
+    {
+        if (m == null) return;
+        m.SetColor("_BaseColor", c);
+        m.SetColor("_EmissionColor", c * shine);
+        m.EnableKeyword("_EMISSION");
     }
 
     // Distance from p along d to the arena edge (so cracks stop at the walls)
@@ -94,8 +169,18 @@ public class GadaCrack : MonoBehaviour
             if (owner == null) { Destroy(gameObject); return; }   // the Nemesis died mid wind-up
             if (telegraph)
             {
-                float pulse = 0.2f + 0.12f * Mathf.Abs(Mathf.Sin(Time.time * 18f));
-                telegraph.localScale = new Vector3(pulse, 0.02f, length);
+                float left = slamAt < 0f ? 99f : slamAt - Time.time;
+                if (style.flickerTime > 0f && left <= style.flickerTime)
+                {
+                    // Flicker: the core blinks and the glow jitters, like a laser about to fire
+                    bool on = Mathf.FloorToInt(Time.time * style.flickerSpeed) % 2 == 0;
+                    SetLaserWidths(on ? 1.4f : 0.6f, Random.Range(0.7f, 1.5f), on);
+                }
+                else
+                {
+                    float sh = 1f + style.shimmer * Mathf.Sin(Time.time * 26f);
+                    SetLaserWidths(sh, 1f + style.shimmer * 0.5f * Mathf.Sin(Time.time * 13f), true);
+                }
             }
             return;
         }
@@ -214,6 +299,12 @@ public class GadaCrack : MonoBehaviour
         }
         if (glowMat == null) glowMat = Resources.Load<Material>("Gada/M_CrackGlow");
         if (rockMat == null) rockMat = Resources.Load<Material>("Gada/M_CrackRock");
-        if (teleMat == null) teleMat = Resources.Load<Material>("Gada/M_CrackTelegraph");
+        // Laser materials: copies of the opaque, glowing crack material, recoloured.
+        if (laserCoreMat == null && glowMat != null)
+        {
+            laserOuterMat = new Material(glowMat) { name = "M_SlamLaserOuter" };
+            laserGlowMat = new Material(glowMat) { name = "M_SlamLaserGlow" };
+            laserCoreMat = new Material(glowMat) { name = "M_SlamLaserCore" };
+        }
     }
 }

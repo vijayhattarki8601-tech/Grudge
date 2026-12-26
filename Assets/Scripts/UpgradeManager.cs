@@ -72,6 +72,7 @@ public class UpgradeManager : MonoBehaviour
 
         Choosing = true;
         Time.timeScale = 0f;
+        CoinWallet.Save();   // the game is paused here, so a slow disk write is not felt
         pc.enabled = false;
         ps.enabled = false;
     }

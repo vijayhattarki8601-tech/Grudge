@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3eda700f537b46e1a28941a7aa95a058, type: 3}
+  m_Name: IceShatter
+  m_EditorClassIdentifier: 
+  chunkCount: 28
+  chunkSize: {x: 0.09, y: 0.2}
+  sparkleCount: 14
+  flashColor: {r: 0.86, g: 0.95, b: 1, a: 1}
+  flashGlow: 1.6
+  chunkColors:
+  - {r: 0.82, g: 0.94, b: 1, a: 1}
+  - {r: 0.56, g: 0.81, b: 1, a: 1}
+  - {r: 0.32, g: 0.62, b: 0.96, a: 1}
+  chunkGlow: 0.35
+  colorSettleTime: 0.25
+  freezeTime: 0.08
+  burstForce: 4.5
+  upForce: 3.5
+  gravity: 18
+  spin: 540
+  bounce: 0.3
+  floorFriction: 0.5
+  lingerTime: 1.6
+  shrinkTime: 0.5
+  castShadows: 0

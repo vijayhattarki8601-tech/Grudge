@@ -67,6 +67,18 @@ public static class VoxelModel
         return sharedMat;
     }
 
+    // Loads models and builds their meshes ahead of time, so the first spawn doesn't stall a frame.
+    public static void Prewarm(params string[] names)
+    {
+        foreach (string name in names)
+        {
+            Data d = Load(name);
+            if (d == null) continue;
+            SharedMaterial(d);
+            foreach (Part p in d.parts) GetMesh(d, p);
+        }
+    }
+
     // Builds the model under 'parent'. Returns the root and a lookup of parts by name.
     public static Transform Build(string name, Transform parent, Dictionary<string, Transform> partsOut = null)
     {

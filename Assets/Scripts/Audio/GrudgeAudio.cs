@@ -63,6 +63,18 @@ public class GrudgeAudio : MonoBehaviour
         GadaCrack.OnSlam += () => Play("sfx_gada_slam", 1f, 0.08f);
         SceneManager.sceneLoaded += (s, m) => HookScene();
         HookScene();
+        PreloadClips();
+    }
+
+    // Decode every clip at startup. Otherwise each one is decoded the first time it plays,
+    // which stalls a frame mid-game (worst for the music when a run starts or the Nemesis arrives).
+    void PreloadClips()
+    {
+        foreach (AudioClip c in Resources.LoadAll<AudioClip>("Audio"))
+        {
+            clips[c.name] = c;
+            c.LoadAudioData();
+        }
     }
 
     void OnDestroy()
@@ -126,12 +138,11 @@ public class GrudgeAudio : MonoBehaviour
         bool choosingNow = UpgradeManager.I != null && UpgradeManager.I.Choosing;
         if (phase == NemesisDirector.Phase.Incoming && !choosingNow && !over)
         {
-            // DANGER: a giant walks in. The 2 s footsteps clip repeats for the whole warning,
-            // and the camera shakes a little harder on every step.
+            // DANGER: a giant walks in. The 2 s footsteps clip repeats for the whole warning
+            // (audio only, no camera shake).
             if (incomingT >= nextStep)
             {
                 if (stepIndex % 4 == 0) Play("stinger_danger", 1f);
-                CameraShake.Add(0.15f + 0.03f * Mathf.Min(stepIndex, 8));
                 stepIndex++;
                 nextStep += 0.5f;
             }

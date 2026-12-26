@@ -19,6 +19,12 @@ public class GameManager : MonoBehaviour
     public Health playerHealth;
     public WaveSpawner spawner;
 
+    [Header("Hit pause (short slow-motion on impact)")]
+    [Tooltip("Seconds the game nearly stops each time the PLAYER is hit. 0 = never. It was 0.06, which felt like the game sticking when hits came close together.")]
+    [Range(0f, 0.3f)] public float playerHitPause = 0f;
+    [Tooltip("Seconds the game nearly stops when the Nemesis dies.")]
+    [Range(0f, 0.5f)] public float nemesisDeathPause = 0.25f;
+
     [Header("Coins")]
     [Tooltip("Coins earned for each regular enemy killed (the Nemesis gives none).")]
     public int coinsPerKill = 1;
@@ -96,8 +102,12 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 0f;
     }
 
+    // Leaving the window or tab: write the coins to disk in case the game is closed.
+    void OnApplicationFocus(bool focused) { if (!focused) CoinWallet.Save(); }
+
     void OnDestroy()
     {
+        CoinWallet.Save();
         Enemy.OnAnyEnemyDied -= HandleEnemyDied;
         if (I == this) I = null;
     }
@@ -114,9 +124,13 @@ public class GameManager : MonoBehaviour
         if (playerHealth != null)
         {
             playerHealth.OnDeath += HandlePlayerDeath;
-            playerHealth.OnDamaged += _ => { CameraShake.Add(0.45f); HitStop(0.06f); };
+            playerHealth.OnDamaged += _ => { CameraShake.Add(0.45f); HitStop(playerHitPause); };
         }
         SetPlayerEnabled(false);
+
+        // Build these models now, behind the menu, instead of in the middle of a fight.
+        VoxelModel.Prewarm("KauravaSwordsman", "KauravaArcher", "Duryodhana", "ArrowPlayer", "ArrowRed");
+
         if (spawner != null) spawner.OnWaveStarted += w => ShowBanner("WAVE " + w + " / " + spawner.TotalWaves);
 
         if (skipDossierOnce)
@@ -157,7 +171,7 @@ public class GameManager : MonoBehaviour
     void HandleEnemyDied(Enemy e)
     {
         Kills++;
-        if (e is Nemesis) { CameraShake.Add(1f); HitStop(0.25f); }
+        if (e is Nemesis) { CameraShake.Add(1f); HitStop(nemesisDeathPause); }
         else { CameraShake.Add(0.12f); CoinWallet.Add(coinsPerKill); }
     }
 
@@ -197,6 +211,7 @@ public class GameManager : MonoBehaviour
 
     public void HitStop(float seconds)
     {
+        if (seconds <= 0f) return;
         if (Time.timeScale < 0.99f) return;   // already paused (dossier, upgrade, another hit-stop)
         StartCoroutine(HitStopRoutine(seconds));
     }
@@ -232,6 +247,7 @@ public class GameManager : MonoBehaviour
             downed = true;
             downedAt = Time.unscaledTime;
             DisablePlayer();
+            CoinWallet.Save();
             StopAllCoroutines();   // cancel a running hit-stop so it can't unpause the game
             Time.timeScale = 0f;
             return;
