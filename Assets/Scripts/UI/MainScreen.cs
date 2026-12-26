@@ -14,7 +14,8 @@ using UnityEngine.UI;
 //
 // Three sections under a top bar (GRUDGE, coins, settings), centred vertically:
 //   LEFT   "You": Inventory, Tricks (stolen from the Nemesis, permanent buffs), Fight stats
-//   CENTRE "Arena 1", "Sun Courtyard" and a big chunky PLAY button
+//   CENTRE arena number and name, with arrows beside the name to switch arena, and a big chunky PLAY button.
+//          Switching arena also changes the Nemesis card on the right (each arena has its own Nemesis).
 //   RIGHT  "Your Nemesis": name, rank, next evolution time, what it learned last fight
 // Two layouts, picked from the window shape and rebuilt whenever the window changes size:
 //   WIDE (landscape, web) as above. TALL (portrait, phones): arena + PLAY on top, a compact
@@ -40,8 +41,10 @@ public class MainScreen : MonoBehaviour
         I = null;
     }
 
-    const string NemesisName = "Overlord";
-    const string ArenaName = "Sun Courtyard";
+    // Names come from the arena files in Assets/Resources/Arenas.
+    static string NemesisName => ArenaManager.Current.nemesisName;
+    static string ArenaName => ArenaManager.Current.arenaName;
+    static string ArenaLabel => "ARENA " + ArenaManager.Current.number;
 
     // ---------------- Palette (from the mockup) ----------------
     static readonly Color Bg = Hex(0x1A1726);
@@ -194,6 +197,8 @@ public class MainScreen : MonoBehaviour
         {
             QueuePlay();
         }
+        else if (kb.rightArrowKey.wasPressedThisFrame) SwitchArena(1);
+        else if (kb.leftArrowKey.wasPressedThisFrame) SwitchArena(-1);
     }
 
     static bool AnyPressHeld()
@@ -212,6 +217,14 @@ public class MainScreen : MonoBehaviour
     {
         if (startQueued) return;
         startQueued = true;   // GrudgeAudio clicks when the run starts
+    }
+
+    // Loads the next (+1) or previous (-1) arena behind the menu, and shows its name and Nemesis.
+    void SwitchArena(int step)
+    {
+        if (startQueued || !ArenaManager.Step(step)) return;
+        Click();
+        Rebuild();
     }
 
     void OpenDossier()
@@ -282,10 +295,11 @@ public class MainScreen : MonoBehaviour
         float colW = r - l, cx = (l + r) / 2f;
         const float playH = 112;
         y = midY - (26 + 50 + 32 + playH) / 2f;
-        Label(root, "ARENA 1", fSemi, 15, Brass, TextAnchor.MiddleCenter, l, y, colW, 20);
+        Label(root, ArenaLabel, fSemi, 15, Brass, TextAnchor.MiddleCenter, l, y, colW, 20);
         y += 26;
-        Text title = Label(root, ArenaName, fYatra, 44, Parchment, TextAnchor.MiddleCenter, l, y, colW, 50);
+        Text title = Label(root, ArenaName, fYatra, 44, Parchment, TextAnchor.MiddleCenter, cx - 164, y, 328, 50);
         FitText(title, 28, 44);
+        ArenaArrows(root, cx, y + 1, 172, 48);
         y += 50 + 32;
         float pw = Mathf.Min(400f, colW);
         PlayButton(root, cx - pw / 2f, y, pw, playH, 60);
@@ -315,10 +329,11 @@ public class MainScreen : MonoBehaviour
         float pw = Mathf.Min(340f, W - 48f), ph = 96;
         float blockH = 24 + 44 + 24 + ph + 8;
         float y = top + Mathf.Max(0f, (bottom - top - blockH) / 2f);
-        Label(root, "ARENA 1", fSemi, 14, Brass, TextAnchor.MiddleCenter, 16, y, W - 32, 20);
+        Label(root, ArenaLabel, fSemi, 14, Brass, TextAnchor.MiddleCenter, 16, y, W - 32, 20);
         y += 24;
-        Text title = Label(root, ArenaName, fYatra, 38, Parchment, TextAnchor.MiddleCenter, 16, y, W - 32, 44);
+        Text title = Label(root, ArenaName, fYatra, 38, Parchment, TextAnchor.MiddleCenter, W / 2f - 140, y, 280, 44);
         FitText(title, 26, 38);
+        ArenaArrows(root, W / 2f, y, 146, 44);
         y += 44 + 24;
         PlayButton(root, (W - pw) / 2f, y, pw, ph, 52);
     }
@@ -367,8 +382,8 @@ public class MainScreen : MonoBehaviour
         return new List<Entry>
         {
             new Entry { title = "Inventory", shortTitle = "Inventory", sub = "Gear and items", icon = "icon_bag", act = OpenInventory },
-            new Entry { title = "Tricks", shortTitle = "Tricks", sub = d.stolenTricks.Count + " of " + TrickCount + " stolen · always on", icon = "icon_tricks", act = OpenTricks },
-            new Entry { title = "Fight stats", shortTitle = "Stats", sub = d.runs + (d.runs == 1 ? " fight · " : " fights · ") + FormatNum(d.totalKills) + " kills", icon = "icon_stats", act = OpenStats },
+            new Entry { title = "Tricks", shortTitle = "Tricks", sub = NemesisSave.StolenTricks.Count + " of " + TrickCount + " stolen · always on", icon = "icon_tricks", act = OpenTricks },
+            new Entry { title = "Fight stats", shortTitle = "Stats", sub = NemesisSave.TotalRuns + (NemesisSave.TotalRuns == 1 ? " fight · " : " fights · ") + FormatNum(NemesisSave.TotalKills) + " kills", icon = "icon_stats", act = OpenStats },
         };
     }
 
@@ -392,6 +407,23 @@ public class MainScreen : MonoBehaviour
         Image box = Panel(b.rectTransform, "IconBox", (w - 36) / 2f, 8, 36, 36, 9, 1, IconBoxBg, Cyan);
         Icon(box.rectTransform, e.icon, 8, 8, 20, 20, CyanLight);
         Label(b.rectTransform, e.shortTitle, fSemi, 14, TextDim, TextAnchor.MiddleCenter, 0, 46, w, 22);
+    }
+
+    // Arrow buttons beside the arena name. Only the ones that lead somewhere are shown:
+    // right = next arena, left = previous arena. 'inner' = distance from the centre to the button.
+    void ArenaArrows(RectTransform parent, float cx, float y, float inner, float size)
+    {
+        if (ArenaManager.HasNext) ArenaArrow(parent, "NextArena", cx + inner, y, size, 1);
+        if (ArenaManager.HasPrevious) ArenaArrow(parent, "PreviousArena", cx - inner - size, y, size, -1);
+    }
+
+    void ArenaArrow(RectTransform parent, string name, float x, float y, float size, int step)
+    {
+        Image b = Panel(parent, name, x, y, size, size, 12, 2, PillBg, Brass);
+        MakeButton(b, () => SwitchArena(step));
+        float pad = size * 0.2f;
+        RawImage icon = Icon(b.rectTransform, "icon_chevron", pad, pad, size - 2 * pad, size - 2 * pad, Cream);
+        if (step < 0) icon.uvRect = new Rect(1, 0, -1, 1);   // the same arrow, mirrored
     }
 
     // Big chunky PLAY: cyan, thick brass border, a darker cyan "3D" edge below and a soft glow.
@@ -519,12 +551,12 @@ public class MainScreen : MonoBehaviour
     {
         Click();
         NemesisSaveData d = NemesisSave.Data;
-        RectTransform p = OpenOverlay("Tricks  " + d.stolenTricks.Count + " / " + TrickCount);
+        RectTransform p = OpenOverlay("Tricks  " + NemesisSave.StolenTricks.Count + " / " + TrickCount);
         FlowText(p, "Beat your Nemesis to steal one of its tricks. Each one is a permanent buff, on in every run.", fMedium, 15, TextDim);
         foreach (NemesisTrait t in Enum.GetValues(typeof(NemesisTrait)))
         {
             string n = t.ToString();
-            if (d.stolenTricks.Contains(n)) FlowText(p, NemesisSave.TrickPerk(n), fSemi, 17, CyanLight);
+            if (NemesisSave.StolenTricks.Contains(n)) FlowText(p, NemesisSave.TrickPerk(n), fSemi, 17, CyanLight);
             else FlowText(p, "Locked  ·  beat a Nemesis that is a " + TitleCase(NemesisDirector.TraitName(t)), fMedium, 16, TextMuted);
         }
     }
@@ -534,12 +566,12 @@ public class MainScreen : MonoBehaviour
         Click();
         NemesisSaveData d = NemesisSave.Data;
         RectTransform p = OpenOverlay("Fight stats");
-        StatRow(p, "Fights", FormatNum(d.runs));
-        StatRow(p, "Enemies killed", FormatNum(d.totalKills));
-        StatRow(p, "You beat the Nemesis", FormatNum(d.youBeatIt));
-        StatRow(p, "It beat you", FormatNum(d.beatYou));
-        StatRow(p, "Longest fight", FormatTime(d.bestTime));
-        StatRow(p, "Tricks stolen", d.stolenTricks.Count + " / " + TrickCount);
+        StatRow(p, "Fights", FormatNum(NemesisSave.TotalRuns));
+        StatRow(p, "Enemies killed", FormatNum(NemesisSave.TotalKills));
+        StatRow(p, "You beat the Nemesis", FormatNum(NemesisSave.TotalWins));
+        StatRow(p, "It beat you", FormatNum(NemesisSave.TotalLosses));
+        StatRow(p, "Longest fight", FormatTime(NemesisSave.BestTime));
+        StatRow(p, "Tricks stolen", NemesisSave.StolenTricks.Count + " / " + TrickCount);
         if (d.lastBuild.Count > 0)
             FlowText(p, "Last build: " + string.Join(", ", d.lastBuild), fMedium, 14, TextDim);
     }

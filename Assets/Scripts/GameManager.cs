@@ -95,9 +95,10 @@ public class GameManager : MonoBehaviour
 
         // Open on the Nemesis Dossier. Time is paused until the player starts the run.
         NemesisSave.Load();
-        NemesisSave.TryEvolve();
+        NemesisSave.TryEvolveAll();
+        ArenaStage.Show(ArenaManager.Current);   // the arena picked on the main screen
         AudioListener.volume = Muted ? 0f : 1f;
-        firstEverRun = NemesisSave.Data.runs == 0;
+        firstEverRun = NemesisSave.TotalRuns == 0;
         InDossier = true;
         Time.timeScale = 0f;
     }
@@ -191,7 +192,7 @@ public class GameManager : MonoBehaviour
         if (playerHealth == null) return;
         var pc = playerHealth.GetComponent<PlayerController>();
         var ps = playerHealth.GetComponent<PlayerShooter>();
-        foreach (string t in NemesisSave.Data.stolenTricks)
+        foreach (string t in NemesisSave.StolenTricks)
         {
             if (t == "Predictor" && ps) ps.bulletSpeed *= 1.15f;
             else if (t == "Sniper" && ps) ps.damage += 2;
@@ -506,7 +507,7 @@ public class GameManager : MonoBehaviour
 
         var names = new List<string>();
         foreach (NemesisTrait t in dir.Traits) names.Add(NemesisDirector.TraitName(t));
-        Label(new Rect(0, bar.yMax + 2 * s, Screen.width, 22 * s), "GRUDGE (Rank " + dir.Current.Rank + ")  ·  " + string.Join("  ·  ", names), centerStyle, NemesisViolet);
+        Label(new Rect(0, bar.yMax + 2 * s, Screen.width, 22 * s), ArenaManager.Current.hudName + " (Rank " + dir.Current.Rank + ")  ·  " + string.Join("  ·  ", names), centerStyle, NemesisViolet);
     }
 
     void DrawEndScreen(NemesisDirector dir)
@@ -519,14 +520,14 @@ public class GameManager : MonoBehaviour
         Color titleColor;
         if (Won)
         {
-            title = "GRUDGE DEFEATED";
+            title = ArenaManager.Current.hudName + " DEFEATED";
             string stolen = NemesisSave.Data.lastStolen;
             subtitle = string.IsNullOrEmpty(stolen) ? "It will remember this." : "You stole a trick: " + NemesisSave.TrickPerk(stolen);
             titleColor = UiAccent;
         }
         else if (foughtNemesis)
         {
-            title = "GRUDGE WINS";
+            title = ArenaManager.Current.hudName + " WINS";
             subtitle = "It ranks up to Rank " + NemesisSave.Data.rank + ". It remembers you.";
             titleColor = NemesisViolet;
         }
@@ -618,14 +619,14 @@ public class GameManager : MonoBehaviour
 
         if (d.runs == 0)
         {
-            Label(new Rect(0, y, Screen.width, row), "GRUDGE hasn't met you yet.", centerStyle, UiText);
+            Label(new Rect(0, y, Screen.width, row), ArenaManager.Current.hudName + " hasn't met you yet.", centerStyle, UiText);
             Label(new Rect(0, y + row, Screen.width, row), "Survive the waves. While you fight, it studies how you move.", centerStyle, UiDim);
             Label(new Rect(0, y + row * 2, Screen.width, row), "Then it comes for you, built to beat YOUR habits.", centerStyle, UiDim);
             y += row * 3.6f;
         }
         else
         {
-            Label(new Rect(0, y, Screen.width, row), "GRUDGE  ·  Rank " + d.rank + (d.hardened ? "  ·  Hardened" : ""), centerStyle, UiText);
+            Label(new Rect(0, y, Screen.width, row), ArenaManager.Current.hudName + "  ·  Rank " + d.rank + (d.hardened ? "  ·  Hardened" : ""), centerStyle, UiText);
             Label(new Rect(0, y + row, Screen.width, row), "It has beaten you " + d.beatYou + "x  ·  You have beaten it " + d.youBeatIt + "x  ·  Runs " + d.runs, centerStyle, UiDim);
             y += row * 2.4f;
 
@@ -651,10 +652,10 @@ public class GameManager : MonoBehaviour
                 y += panel.height + 8 * s;
             }
 
-            if (d.stolenTricks.Count > 0)
+            if (NemesisSave.StolenTricks.Count > 0)
             {
                 var perks = new List<string>();
-                foreach (string t in d.stolenTricks) perks.Add(NemesisSave.TrickPerk(t));
+                foreach (string t in NemesisSave.StolenTricks) perks.Add(NemesisSave.TrickPerk(t));
                 Label(new Rect(x, y, w, row * 2f), "Your stolen tricks: " + string.Join("  ·  ", perks), smallStyle, UiAccent);
                 y += row * 2f;
             }

@@ -50,7 +50,9 @@ public class NemesisDirector : MonoBehaviour
         }
         Destroy(marker);
 
-        Current = Instantiate(nemesisPrefab, spawnPoint, Quaternion.identity);
+        // Each arena can bring its own boss; the one set here is Arena 1's.
+        Nemesis prefab = ArenaManager.Current.nemesisPrefab != null ? ArenaManager.Current.nemesisPrefab : nemesisPrefab;
+        Current = Instantiate(prefab, spawnPoint, Quaternion.identity);
         Current.Setup(Traits, NemesisSave.Data.rank, NemesisSave.Data.hardened);
         Current.Health.OnDeath += () =>
         {

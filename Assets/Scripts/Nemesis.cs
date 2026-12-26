@@ -92,12 +92,14 @@ public class Nemesis : Enemy
     bool windingUp, charging;
     float windupTime, chargeTime, nextContactTime;
     Vector3 chargeDir, baseScale;
-    PlayerController pc;
+    protected PlayerController pc;
     float nextPunishTime;
     float lastPlayerHitTime;
-    float lastSlamTime = -99f;
+    protected float lastSlamTime = -99f;
     readonly List<GadaCrack> pendingCracks = new List<GadaCrack>();
-    Vector3 slamFacing;
+    protected Vector3 slamFacing;   // where the boss looks while winding up an attack
+    // True once the next attack is planned (its direction is locked in). Bosses with their own attack override this.
+    protected virtual bool HasPlannedAttack => pendingCracks.Count > 0;
     public float Pressure => Mathf.Min(maxPressure, 1f + pressurePerSecond * (Time.time - lastPlayerHitTime));
     public int Rank { get; private set; } = 1;
 
@@ -130,7 +132,7 @@ public class Nemesis : Enemy
         if (playerHealth != null) playerHealth.OnDamaged += OnPlayerDamaged;
     }
 
-    void OnDestroy()
+    protected virtual void OnDestroy()
     {
         CancelPendingSlam();
         if (pc != null) pc.OnDash -= OnPlayerDash;
@@ -148,7 +150,7 @@ public class Nemesis : Enemy
         StartCoroutine(Punish(dir));
     }
 
-    IEnumerator Punish(Vector3 dir)
+    protected virtual IEnumerator Punish(Vector3 dir)
     {
         Vector3 landing = player.position + dir * pc.dashSpeed * pc.dashDuration;
         landing.x = Mathf.Clamp(landing.x, -14.3f, 14.3f);
@@ -173,15 +175,17 @@ public class Nemesis : Enemy
         GadaCrack.OnSlam?.Invoke();
     }
 
+    protected bool IsCharging => windingUp || charging;
+
     // True if a normal slam just happened, or the gada is already raised for the next one
-    bool TooCloseToSlam()
+    protected bool TooCloseToSlam()
     {
         if (Time.time - lastSlamTime < punishSlamGap) return true;
-        if (windingUp || charging || pendingCracks.Count > 0) return true;
+        if (windingUp || charging || HasPlannedAttack) return true;
         return false;
     }
 
-    void Update()
+    protected virtual void Update()
     {
         if (!CanAct) return;
 
@@ -263,7 +267,7 @@ public class Nemesis : Enemy
         fireTimer -= Time.deltaTime * fireRate;
         bool raising = fireTimer <= telegraphTime;
         transform.localScale = raising ? baseScale * 1.12f : baseScale;
-        if (raising && pendingCracks.Count == 0) PlanSlam(Mathf.Max(0f, fireTimer) / Mathf.Max(0.01f, fireRate), enraged);
+        if (raising && !HasPlannedAttack) PlanSlam(Mathf.Max(0f, fireTimer) / Mathf.Max(0.01f, fireRate), enraged);
         if (fireTimer <= 0f)
         {
             fireTimer = fireInterval;
@@ -301,7 +305,7 @@ public class Nemesis : Enemy
 
     // Decide where the cracks will run and show the warning lines. One line per burstCount:
     // the model's best guess, its second guess, and where you are now (bracketShots).
-    void PlanSlam(float secondsToSlam, bool enraged)
+    protected virtual void PlanSlam(float secondsToSlam, bool enraged)
     {
         CancelPendingSlam();
         PlayProfile p = PlayProfile.I;
@@ -339,7 +343,7 @@ public class Nemesis : Enemy
         }
     }
 
-    void Slam()
+    protected virtual void Slam()
     {
         if (pendingCracks.Count == 0) PlanSlam(0f, health.HP < health.maxHP * 0.5f);
         foreach (GadaCrack c in pendingCracks) if (c != null) c.Release();
@@ -351,14 +355,14 @@ public class Nemesis : Enemy
         GadaCrack.OnSlam?.Invoke();
     }
 
-    void CancelPendingSlam()
+    protected virtual void CancelPendingSlam()
     {
         foreach (GadaCrack c in pendingCracks) if (c != null) c.Cancel();
         pendingCracks.Clear();
     }
 
     // Closer: the charge ends with the gada hitting the floor, cracks bursting out all around
-    void RingSlam(bool enraged)
+    protected virtual void RingSlam(bool enraged)
     {
         int n = Mathf.Max(3, ringCracks);
         float offset = Random.Range(0f, 360f / n);

@@ -6,6 +6,10 @@ using UnityEngine;
 //
 // THE D1 HOOK: when a new calendar day starts after you played, the Nemesis "trains
 // overnight" on your last run and evolves. "Simulate next day" lets reviewers skip ahead.
+//
+// Each arena has its own Nemesis, so each arena has its own save: rank, what it learned, wins and losses.
+// What belongs to the PLAYER is shared by all arenas and kept in Arena 1's save: stolen tricks,
+// the first day played and the simulated days. Arena 1 keeps the old save key, so no progress is lost.
 [System.Serializable]
 public class NemesisSaveData
 {
@@ -23,7 +27,7 @@ public class NemesisSaveData
 
     public List<string> learnedTraits = new List<string>();   // e.g. "DashPunisher"
     public bool hardened;                                     // +25% health, learned overnight
-    public List<string> stolenTricks = new List<string>();    // trait names the player stole
+    public List<string> stolenTricks = new List<string>();    // trait names the player stole (Arena 1's save only: read NemesisSave.StolenTricks)
     public string lastStolen = "";
 
     public string evolvedTonight = "";
@@ -39,47 +43,79 @@ public class NemesisSaveData
 public static class NemesisSave
 {
     const string Key = "grudge_save_v1";
-    static NemesisSaveData data;
+    static readonly Dictionary<int, NemesisSaveData> saves = new Dictionary<int, NemesisSaveData>();
 
-    public static NemesisSaveData Data
+    // The Nemesis of the arena picked on the main screen.
+    public static NemesisSaveData Data => For(ArenaManager.Current.number);
+
+    // Shared player progress lives in Arena 1's save.
+    static NemesisSaveData Player => For(1);
+    public static List<string> StolenTricks => Player.stolenTricks;
+
+    static string KeyOf(int arena) => arena == 1 ? Key : Key + "_arena" + arena;
+
+    static NemesisSaveData For(int arena)
+    {
+        if (saves.TryGetValue(arena, out NemesisSaveData d) && d != null) return d;
+        string json = PlayerPrefs.GetString(KeyOf(arena), "");
+        d = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<NemesisSaveData>(json);
+        if (d == null) d = new NemesisSaveData();
+        saves[arena] = d;
+        return d;
+    }
+
+    // ---- Totals over every arena (Fight stats)
+    static int Sum(System.Func<NemesisSaveData, int> pick)
+    {
+        int n = 0;
+        foreach (ArenaDef a in ArenaManager.All) n += pick(For(a.number));
+        return n;
+    }
+    public static int TotalRuns => Sum(d => d.runs);
+    public static int TotalKills => Sum(d => d.totalKills);
+    public static int TotalWins => Sum(d => d.youBeatIt);
+    public static int TotalLosses => Sum(d => d.beatYou);
+    public static float BestTime
     {
         get
         {
-            if (data == null) Load();
-            return data;
+            float best = 0f;
+            foreach (ArenaDef a in ArenaManager.All) best = Mathf.Max(best, For(a.number).bestTime);
+            return best;
         }
     }
 
     public static void Load()
     {
-        string json = PlayerPrefs.GetString(Key, "");
-        data = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<NemesisSaveData>(json);
-        if (data == null) data = new NemesisSaveData();
+        saves.Clear();
+        foreach (ArenaDef a in ArenaManager.All) For(a.number);
     }
 
     public static void Save()
     {
-        PlayerPrefs.SetString(Key, JsonUtility.ToJson(Data));
+        foreach (var kv in saves) PlayerPrefs.SetString(KeyOf(kv.Key), JsonUtility.ToJson(kv.Value));
         PlayerPrefs.Save();
     }
 
     public static void ResetAll()
     {
-        data = new NemesisSaveData();
+        saves.Clear();
+        saves[1] = new NemesisSaveData();
+        foreach (ArenaDef a in ArenaManager.All) saves[a.number] = new NemesisSaveData();
         Save();
     }
 
-    public static string Today => System.DateTime.Now.Date.AddDays(Data.dayOffset).ToString("yyyy-MM-dd");
+    public static string Today => System.DateTime.Now.Date.AddDays(Player.dayOffset).ToString("yyyy-MM-dd");
     // "Day N" on the main screen: Day 1 is the day of the first run (counts simulated days too).
     public static int DayNumber
     {
         get
         {
-            string first = string.IsNullOrEmpty(Data.firstPlayDay) ? Data.lastPlayDay : Data.firstPlayDay;
-            if (Data.runs == 0 || string.IsNullOrEmpty(first)) return 1;
+            string first = string.IsNullOrEmpty(Player.firstPlayDay) ? Player.lastPlayDay : Player.firstPlayDay;
+            if (TotalRuns == 0 || string.IsNullOrEmpty(first)) return 1;
             if (!System.DateTime.TryParseExact(first, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out System.DateTime f)) return 1;
-            System.DateTime today = System.DateTime.Now.Date.AddDays(Data.dayOffset);
+            System.DateTime today = System.DateTime.Now.Date.AddDays(Player.dayOffset);
             return Mathf.Max(1, (int)(today - f).TotalDays + 1);
         }
     }
@@ -87,17 +123,22 @@ public static class NemesisSave
     public static bool HasTrait(string t) => Data.learnedTraits.Contains(t);
     public static bool EvolvedToday => Data.lastEvolveDay == Today && !string.IsNullOrEmpty(Data.evolvedTonight);
 
-    // Called when the game opens, and after "Simulate next day". Returns true if it evolved.
-    public static bool TryEvolve()
+    // Called when the game opens, and after "Simulate next day". Every arena's Nemesis trains overnight.
+    public static void TryEvolveAll()
     {
-        NemesisSaveData d = Data;
+        foreach (ArenaDef a in ArenaManager.All) TryEvolve(For(a.number));
+    }
+
+    // Returns true if it evolved.
+    static bool TryEvolve(NemesisSaveData d)
+    {
         if (d.runs == 0 || string.IsNullOrEmpty(d.lastPlayDay)) return false;          // never met you
         if (string.CompareOrdinal(Today, d.lastPlayDay) <= 0) return false;            // still the same day
         if (d.lastEvolveDay == Today) return false;                                    // already evolved today
         if (!string.IsNullOrEmpty(d.lastEvolveDay) && string.CompareOrdinal(d.lastPlayDay, d.lastEvolveDay) < 0)
             return false;                                                              // needs a new run to learn from
 
-        if (!HasTrait("DashPunisher") && d.lastRunDashes >= 6)
+        if (!d.learnedTraits.Contains("DashPunisher") && d.lastRunDashes >= 6)
         {
             d.learnedTraits.Add("DashPunisher");
             d.evolvedTonight = "DASH PUNISHER";
@@ -123,9 +164,9 @@ public static class NemesisSave
 
     public static void SimulateNextDay()
     {
-        Data.dayOffset++;
+        Player.dayOffset++;
         Save();
-        TryEvolve();
+        TryEvolveAll();
     }
 
     public static void RecordRun(bool won, bool foughtNemesis, float time, PlayProfile p,
@@ -135,7 +176,7 @@ public static class NemesisSave
         d.runs++;
         d.totalKills += Mathf.Max(0, kills);
         d.lastPlayDay = Today;
-        if (string.IsNullOrEmpty(d.firstPlayDay)) d.firstPlayDay = Today;
+        if (string.IsNullOrEmpty(Player.firstPlayDay)) Player.firstPlayDay = Today;
         d.bestTime = Mathf.Max(d.bestTime, time);
 
         if (p != null)
@@ -156,9 +197,9 @@ public static class NemesisSave
                 foreach (NemesisTrait t in traits)
                 {
                     string n = t.ToString();
-                    if (!d.stolenTricks.Contains(n))
+                    if (!StolenTricks.Contains(n))
                     {
-                        d.stolenTricks.Add(n);
+                        StolenTricks.Add(n);
                         d.lastStolen = n;
                         break;
                     }

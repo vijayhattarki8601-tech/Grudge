@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01f69af5828d9c6e964bef7189b0804a, type: 3}
+  m_Name: Arena2
+  m_EditorClassIdentifier: Assembly-CSharp::ArenaDef
+  number: 2
+  arenaName: Test Arena
+  nemesisName: Test Boss 1
+  hudName: TEST BOSS 1
+  firstEnemy: {fileID: 1076613344429041651, guid: c31cb567f31a79a232f7ed4f1ef66960, type: 3}
+  secondEnemy: {fileID: 259240341939807594, guid: 8b30bf50a1ebf05ca552319ad405aa29, type: 3}
+  waves:
+  - first: 2
+    second: 0
+  - first: 2
+    second: 1
+  - first: 3
+    second: 2
+  - first: 4
+    second: 3
+  nemesisPrefab: {fileID: 749763545093380275, guid: bf4437010ab565108d54af3f95172973, type: 3}
+  look: 1
+  floor: {fileID: 2800000, guid: 1d91816bd628267d20172889a4e1bb93, type: 3}
+  outerGround: {fileID: 2800000, guid: 239ecf5f3bdfe011833660c7f8bac792, type: 3}
+  sunColor: {r: 0.78, g: 0.9, b: 1, a: 1}
+  sunIntensity: 1.7
+  prewarmModels:
+  - RuinBrute
+  - RuinBombardier
+  - FirePot
+  - TestBoss1
+  - ArrowNemesis
