@@ -16,14 +16,14 @@ MonoBehaviour:
   arenaName: Test Arena
   nemesisName: Test Boss 1
   hudName: TEST BOSS 1
-  firstEnemy: {fileID: 1076613344429041651, guid: c31cb567f31a79a232f7ed4f1ef66960, type: 3}
-  secondEnemy: {fileID: 259240341939807594, guid: 8b30bf50a1ebf05ca552319ad405aa29, type: 3}
+  firstEnemy: {fileID: 478488385151090134, guid: 4c7c64ce8ea0b7d3101cdde02257efee, type: 3}
+  secondEnemy: {fileID: 597388851533767996, guid: 8810ecd4111b1390d626343032c64d5d, type: 3}
   waves:
   - first: 2
     second: 0
+  - first: 0
+    second: 2
   - first: 2
-    second: 1
-  - first: 3
     second: 2
   - first: 4
     second: 3
@@ -34,8 +34,10 @@ MonoBehaviour:
   sunColor: {r: 0.78, g: 0.9, b: 1, a: 1}
   sunIntensity: 1.7
   prewarmModels:
-  - RuinBrute
-  - RuinBombardier
-  - FirePot
+  - RollerBeetle
+  - RollerBall
+  - BomberPlant
+  - SporeBomb
+  - SporePuddle
   - TestBoss1
   - ArrowNemesis

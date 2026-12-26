@@ -90,9 +90,12 @@ public class WaveSpawner : MonoBehaviour
         // 1. Show markers
         var positions = new List<Vector3>();
         var markers = new List<GameObject>();
+        var spaced = new List<Vector3>();   // enemies that need room between them (the Bomber can't move apart later)
         foreach (Enemy e in toSpawn)
         {
-            Vector3 pos = RandomSpawnPoint();
+            float gap = e != null ? e.SpawnSpacing : 0f;
+            Vector3 pos = RandomSpawnPoint(gap > 0f ? spaced : null, gap);
+            if (gap > 0f) spaced.Add(pos);
             positions.Add(pos);
             markers.Add(CreateMarker(pos));
         }
@@ -114,15 +117,22 @@ public class WaveSpawner : MonoBehaviour
         }
     }
 
-    Vector3 RandomSpawnPoint()
+    // A random spot away from the player. With 'taken', also at least 'gap' metres from those spots if there is room.
+    Vector3 RandomSpawnPoint(List<Vector3> taken = null, float gap = 0f)
     {
+        Vector3 best = new Vector3(boundX, 0f, boundZ);
+        float bestRoom = -1f;
         for (int tries = 0; tries < 30; tries++)
         {
             Vector3 p = new Vector3(Random.Range(-boundX, boundX), 0f, Random.Range(-boundZ, boundZ));
-            if (player == null || Vector3.Distance(p, new Vector3(player.position.x, 0f, player.position.z)) >= minDistanceFromPlayer)
-                return p;
+            if (player != null && Vector3.Distance(p, new Vector3(player.position.x, 0f, player.position.z)) < minDistanceFromPlayer) continue;
+
+            float room = float.MaxValue;
+            if (taken != null) foreach (Vector3 t in taken) room = Mathf.Min(room, Vector3.Distance(p, t));
+            if (room >= gap) return p;
+            if (room > bestRoom) { bestRoom = room; best = p; }
         }
-        return new Vector3(boundX, 0f, boundZ);
+        return best;
     }
 
     // ---- Spawn marker: a cherry red ring with a see-through middle ----

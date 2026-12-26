@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &845347022135808238
+--- !u!1 &559366579601394002
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,28 +8,27 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 745470178647319461}
-  - component: {fileID: 48165425495605252}
-  - component: {fileID: 1124213726643824637}
-  - component: {fileID: 796057647679925267}
-  - component: {fileID: 143177760545109303}
-  - component: {fileID: 1076613344429041651}
-  - component: {fileID: 392764125634666347}
-  - component: {fileID: 883365782922737198}
+  - component: {fileID: 1130540068985753812}
+  - component: {fileID: 1150470598616178849}
+  - component: {fileID: 88063996867913362}
+  - component: {fileID: 764232834748060457}
+  - component: {fileID: 5390537319639666}
+  - component: {fileID: 597388851533767996}
+  - component: {fileID: 1126426944510384092}
   m_Layer: 0
-  m_Name: Brute
+  m_Name: Bomber
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &745470178647319461
+--- !u!4 &1130540068985753812
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
+  m_GameObject: {fileID: 559366579601394002}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 1, z: 0}
@@ -38,21 +37,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &48165425495605252
+--- !u!33 &1150470598616178849
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
+  m_GameObject: {fileID: 559366579601394002}
   m_Mesh: {fileID: 10208, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &1124213726643824637
+--- !u!23 &88063996867913362
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
+  m_GameObject: {fileID: 559366579601394002}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -95,13 +94,13 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!136 &796057647679925267
+--- !u!136 &764232834748060457
 CapsuleCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
+  m_GameObject: {fileID: 559366579601394002}
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -118,54 +117,59 @@ CapsuleCollider:
   m_Height: 2
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &143177760545109303
+--- !u!114 &5390537319639666
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
+  m_GameObject: {fileID: 559366579601394002}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5beec2fbf45017f49b49c15c870dcefd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Health
-  maxHP: 45
+  maxHP: 30
   isPlayer: 0
   invulnAfterHit: 0.6
---- !u!114 &1076613344429041651
+--- !u!114 &597388851533767996
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
+  m_GameObject: {fileID: 559366579601394002}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7722664c70b0a701b843a76b6a8eab05, type: 3}
+  m_Script: {fileID: 11500000, guid: af4ec0aacf5270f02914414166658e2b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemyBrute
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyBomber
   boundX: 14.4
   boundZ: 9.4
-  speed: 2.6
-  rushRange: 7
-  windUpTime: 0.65
-  rushSpeed: 15
-  rushTime: 0.5
-  recoverTime: 0.9
-  rushDamage: 15
-  contactDamage: 6
+  dangerZonePrefab: {fileID: 1984069687032978763, guid: b4792c4d5ce2ae741993ab9e4d98413c, type: 3}
+  throwInterval: 2.5
+  leanTime: 0.5
+  flightTime: 1.2
+  arcHeight: 3.5
+  bombDamage: 10
+  blastRadius: 1.5
+  circleColor: {r: 1, g: 0.62, b: 0.11, a: 0.42}
+  puddleTime: 2
+  puddleRadius: 1.4
+  puddleDamagePerSecond: 5
+  contactDamage: 5
   contactRange: 1.2
   contactCooldown: 0.8
-  laneWidth: 0.9
-  laneColor: {r: 0.608, g: 0.067, b: 0.118, a: 1}
---- !u!114 &392764125634666347
+  bodyHeight: 1.7
+  turnSpeed: 240
+  spawnSpacing: 6
+--- !u!114 &1126426944510384092
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
+  m_GameObject: {fileID: 559366579601394002}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 175f9ca938bc9f946ad8b0fe0a31080b, type: 3}
@@ -173,30 +177,3 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HitFlash
   flashColor: {r: 1, g: 1, b: 1, a: 1}
   flashTime: 0.06
---- !u!114 &883365782922737198
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 845347022135808238}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1d400160b2a0eb4458c89f176519c5cb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VoxelSkin
-  model: RuinBrute
-  height: 1.95
-  groundY: 0
-  hidePrimitives: 1
-  style: 3
-  turnSpeed: 900
-  strideDegrees: 35
-  stepsPerMetre: 1.1
-  bobHeight: 0.04
-  maxLegTwist: 70
-  aimHold: 0.45
-  attackTime: 0.28
-  handArrowModel: 
-  fullCycleMinInterval: 0.3
-  quiverEveryNShots: 4
