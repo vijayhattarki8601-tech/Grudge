@@ -34,7 +34,14 @@ public class WaveSpawner : MonoBehaviour
     public float boundZ = 8.5f;
 
     public int CurrentWave { get; private set; }      // 1-based
-    public int TotalWaves => waves.Count;
+    public int TotalWaves => UseArenaWaves ? ArenaManager.Current.waves.Count : waves.Count;
+
+    // An arena can bring its own enemies and waves (Assets/Resources/Arenas). Arena 1 has none
+    // there, so it uses the prefabs and waves set on this component.
+    static bool UseArenaWaves
+    {
+        get { ArenaDef a = ArenaManager.Current; return a.waves.Count > 0 && a.firstEnemy != null && a.secondEnemy != null; }
+    }
 
     public System.Action<int> OnWaveStarted;
     public System.Action<int> OnWaveCleared;
@@ -49,34 +56,46 @@ public class WaveSpawner : MonoBehaviour
 
         yield return new WaitForSeconds(firstWaveDelay);
 
-        for (int w = 0; w < waves.Count; w++)
+        for (int w = 0; w < TotalWaves; w++)
         {
             CurrentWave = w + 1;
             OnWaveStarted?.Invoke(CurrentWave);
 
-            yield return SpawnWave(waves[w]);
+            yield return SpawnWave(w);
             yield return new WaitUntil(() => Enemy.All.Count == 0 || GameManager.IsOver);
             if (GameManager.IsOver) yield break;
 
             OnWaveCleared?.Invoke(CurrentWave);
-            if (w < waves.Count - 1) yield return new WaitForSeconds(timeBetweenWaves);
+            if (w < TotalWaves - 1) yield return new WaitForSeconds(timeBetweenWaves);
         }
 
         OnAllWavesCleared?.Invoke();
     }
 
-    IEnumerator SpawnWave(Wave wave)
+    IEnumerator SpawnWave(int index)
     {
         var toSpawn = new List<Enemy>();
-        for (int i = 0; i < wave.chasers; i++) toSpawn.Add(chaserPrefab);
-        for (int i = 0; i < wave.gunners; i++) toSpawn.Add(gunnerPrefab);
+        if (UseArenaWaves)
+        {
+            ArenaDef arena = ArenaManager.Current;
+            for (int i = 0; i < arena.waves[index].first; i++) toSpawn.Add(arena.firstEnemy);
+            for (int i = 0; i < arena.waves[index].second; i++) toSpawn.Add(arena.secondEnemy);
+        }
+        else
+        {
+            for (int i = 0; i < waves[index].chasers; i++) toSpawn.Add(chaserPrefab);
+            for (int i = 0; i < waves[index].gunners; i++) toSpawn.Add(gunnerPrefab);
+        }
 
         // 1. Show markers
         var positions = new List<Vector3>();
         var markers = new List<GameObject>();
+        var spaced = new List<Vector3>();   // enemies that need room between them (the Bomber can't move apart later)
         foreach (Enemy e in toSpawn)
         {
-            Vector3 pos = RandomSpawnPoint();
+            float gap = e != null ? e.SpawnSpacing : 0f;
+            Vector3 pos = RandomSpawnPoint(gap > 0f ? spaced : null, gap);
+            if (gap > 0f) spaced.Add(pos);
             positions.Add(pos);
             markers.Add(CreateMarker(pos));
         }
@@ -98,27 +117,40 @@ public class WaveSpawner : MonoBehaviour
         }
     }
 
-    Vector3 RandomSpawnPoint()
+    // A random spot away from the player. With 'taken', also at least 'gap' metres from those spots if there is room.
+    Vector3 RandomSpawnPoint(List<Vector3> taken = null, float gap = 0f)
     {
+        Vector3 best = new Vector3(boundX, 0f, boundZ);
+        float bestRoom = -1f;
         for (int tries = 0; tries < 30; tries++)
         {
             Vector3 p = new Vector3(Random.Range(-boundX, boundX), 0f, Random.Range(-boundZ, boundZ));
-            if (player == null || Vector3.Distance(p, new Vector3(player.position.x, 0f, player.position.z)) >= minDistanceFromPlayer)
-                return p;
+            if (player != null && Vector3.Distance(p, new Vector3(player.position.x, 0f, player.position.z)) < minDistanceFromPlayer) continue;
+
+            float room = float.MaxValue;
+            if (taken != null) foreach (Vector3 t in taken) room = Mathf.Min(room, Vector3.Distance(p, t));
+            if (room >= gap) return p;
+            if (room > bestRoom) { bestRoom = room; best = p; }
         }
-        return new Vector3(boundX, 0f, boundZ);
+        return best;
     }
+
+    // ---- Spawn marker: a cherry red ring with a see-through middle ----
+    [Header("Spawn marker ring")]
+    [Tooltip("Outer edge of the ring, in metres. 0.6 matches the old circle size.")]
+    public float markerOuterRadius = 0.6f;
+    [Tooltip("Inner edge of the ring (the hole). Smaller = thicker ring. Must be less than the outer radius.")]
+    public float markerInnerRadius = 0.414f;
+    [Tooltip("Width of the brighter thin line on both edges. 0 = no edge line.")]
+    public float markerEdgeWidth = 0.03f;
+    [Tooltip("Main ring colour (cherry red #9B111E).")]
+    public Color markerColor = new Color(0.608f, 0.067f, 0.118f);
+    [Tooltip("Thin edge line colour (#D2042D).")]
+    public Color markerEdgeColor = new Color(0.824f, 0.016f, 0.176f);
 
     GameObject CreateMarker(Vector3 pos)
     {
-        GameObject m = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        Destroy(m.GetComponent<Collider>());
-        m.name = "SpawnMarker";
-        m.transform.position = pos + Vector3.up * 0.02f;
-        m.transform.localScale = new Vector3(1.2f, 0.01f, 1.2f);
-        Renderer r = m.GetComponent<Renderer>();
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        r.material.color = new Color(1f, 0.24f, 0.35f);   // #FF3D5A
-        return m;
+        return SpawnRing.Create("SpawnMarker", pos + Vector3.up * 0.02f,
+            markerOuterRadius, markerInnerRadius, markerEdgeWidth, markerColor, markerEdgeColor);
     }
 }

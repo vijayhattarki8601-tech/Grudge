@@ -13,6 +13,9 @@ public class Enemy : MonoBehaviour
     public float boundX = 14.4f;
     public float boundZ = 9.4f;
 
+    // Metres to keep between enemies of this kind when a wave spawns. 0 = anywhere.
+    public virtual float SpawnSpacing => 0f;
+
     protected Transform player;
     protected Health playerHealth;
     protected Health health;

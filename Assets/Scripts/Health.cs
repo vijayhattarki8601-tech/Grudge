@@ -51,6 +51,14 @@ public class Health : MonoBehaviour
         HP = Mathf.Min(maxHP, HP + amount);
     }
 
+    // Revive screen: brings a dead player back with this much HP and a longer
+    // invulnerability window. Does not fire OnDamaged or OnDeath.
+    public void Revive(int hp, float invulnSeconds)
+    {
+        HP = Mathf.Clamp(hp, 1, maxHP);
+        invulnUntil = Time.time + invulnSeconds;
+    }
+
     // Used by the Nemesis's rank scaling: sets a new max and fills to it.
     public void SetMax(int newMax)
     {

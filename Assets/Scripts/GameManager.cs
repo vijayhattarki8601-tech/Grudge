@@ -4,16 +4,44 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-// GRUDGE - Run state, Nemesis Dossier (start screen), HUD, Nemesis warning,
+// GRUDGE - Run state, Nemesis Dossier, HUD, Nemesis warning,
 // end screens, restart, and game feel (screen shake + hit-stop).
+// The start screen is MainScreen (uGUI, built in code). Its Dossier button opens the
+// Dossier drawn here, which has a Back button to the main screen.
 // The HUD uses Unity's simple OnGUI system so it needs no UI setup.
 public class GameManager : MonoBehaviour
 {
     public static GameManager I { get; private set; }
     public static bool IsOver => I != null && I.isOver;
+    // True while the "You died" revive screen is up (the game is paused).
+    public static bool IsDowned => I != null && I.downed;
 
     public Health playerHealth;
     public WaveSpawner spawner;
+
+    [Header("Hit pause (short slow-motion on impact)")]
+    [Tooltip("Seconds the game nearly stops each time the PLAYER is hit. 0 = never. It was 0.06, which felt like the game sticking when hits came close together.")]
+    [Range(0f, 0.3f)] public float playerHitPause = 0f;
+    [Tooltip("Seconds the game nearly stops when the Nemesis dies.")]
+    [Range(0f, 0.5f)] public float nemesisDeathPause = 0.25f;
+
+    [Header("Coins")]
+    [Tooltip("Coins earned for each regular enemy killed (the Nemesis gives none).")]
+    public int coinsPerKill = 1;
+
+    [Header("Revive (waves only, never against the Nemesis)")]
+    [Tooltip("Coins it costs to revive.")]
+    public int reviveCost = 10;
+    [Tooltip("Share of max HP the player comes back with. 0.5 = 50%.")]
+    [Range(0.05f, 1f)] public float reviveHealthPercent = 0.5f;
+    [Tooltip("Seconds the player can't be hurt after reviving (they blink white).")]
+    public float reviveInvulnSeconds = 2f;
+    [Tooltip("Enemies closer than this (m) are pushed away when the player revives. 0 = no push.")]
+    public float revivePushRadius = 4f;
+    [Tooltip("How far (m) those enemies are pushed.")]
+    public float revivePushDistance = 2.5f;
+    [Tooltip("Placeholder ad: how many seconds the fake 'Ad playing' screen lasts.")]
+    public float placeholderAdSeconds = 3f;
 
     public float RunTime { get; private set; }
     public int Kills { get; private set; }
@@ -22,16 +50,19 @@ public class GameManager : MonoBehaviour
     public bool InDossier { get; private set; } = true;
 
     bool isOver;
+    bool downed;
+    float downedAt;   // unscaled time the revive screen opened; buttons and keys wait a moment
+    bool CanUseReviveScreen => Time.unscaledTime - downedAt > 0.6f && !RewardedAd.IsPlaying;
 
     // "Fight again" reloads the scene and skips the Dossier, so a new run starts in one click.
     static bool skipDossierOnce;
 
     // Debug-only buttons (Simulate next day, Reset save). Hidden in release web builds.
-    static bool ShowDebug => Application.isEditor || Debug.isDebugBuild;
+    public static bool ShowDebug => Application.isEditor || Debug.isDebugBuild;
 
     // Mute, saved between sessions (web portals require a mute option).
     const string MuteKey = "grudge_muted";
-    static bool Muted
+    public static bool Muted
     {
         get => PlayerPrefs.GetInt(MuteKey, 0) == 1;
         set { PlayerPrefs.SetInt(MuteKey, value ? 1 : 0); PlayerPrefs.Save(); AudioListener.volume = value ? 0f : 1f; }
@@ -58,20 +89,26 @@ public class GameManager : MonoBehaviour
     void Awake()
     {
         I = this;
+        RewardedAd.ResetState();
         Enemy.All.Clear();   // static list survives scene reloads, so reset it
         Enemy.OnAnyEnemyDied += HandleEnemyDied;
 
         // Open on the Nemesis Dossier. Time is paused until the player starts the run.
         NemesisSave.Load();
-        NemesisSave.TryEvolve();
+        NemesisSave.TryEvolveAll();
+        ArenaStage.Show(ArenaManager.Current);   // the arena picked on the main screen
         AudioListener.volume = Muted ? 0f : 1f;
-        firstEverRun = NemesisSave.Data.runs == 0;
+        firstEverRun = NemesisSave.TotalRuns == 0;
         InDossier = true;
         Time.timeScale = 0f;
     }
 
+    // Leaving the window or tab: write the coins to disk in case the game is closed.
+    void OnApplicationFocus(bool focused) { if (!focused) CoinWallet.Save(); }
+
     void OnDestroy()
     {
+        CoinWallet.Save();
         Enemy.OnAnyEnemyDied -= HandleEnemyDied;
         if (I == this) I = null;
     }
@@ -88,9 +125,13 @@ public class GameManager : MonoBehaviour
         if (playerHealth != null)
         {
             playerHealth.OnDeath += HandlePlayerDeath;
-            playerHealth.OnDamaged += _ => { CameraShake.Add(0.45f); HitStop(0.06f); };
+            playerHealth.OnDamaged += _ => { CameraShake.Add(0.45f); HitStop(playerHitPause); };
         }
         SetPlayerEnabled(false);
+
+        // Build these models now, behind the menu, instead of in the middle of a fight.
+        VoxelModel.Prewarm("KauravaSwordsman", "KauravaArcher", "Duryodhana", "ArrowPlayer", "ArrowRed");
+
         if (spawner != null) spawner.OnWaveStarted += w => ShowBanner("WAVE " + w + " / " + spawner.TotalWaves);
 
         if (skipDossierOnce)
@@ -98,6 +139,21 @@ public class GameManager : MonoBehaviour
             skipDossierOnce = false;
             StartRun();
         }
+        else if (InDossier && useMainScreen)
+        {
+            MainScreen.Open();
+        }
+    }
+
+    [Header("Start screen")]
+    [Tooltip("Open on the Indian-style main screen. Off = open straight on the old Dossier screen.")]
+    public bool useMainScreen = true;
+
+    // Main screen > Dossier: hide the main screen and draw the Dossier (with a Back button).
+    public void ShowDossierFromMenu()
+    {
+        if (!InDossier) return;
+        MainScreen.Close();
     }
 
     void FightAgain()
@@ -116,13 +172,14 @@ public class GameManager : MonoBehaviour
     void HandleEnemyDied(Enemy e)
     {
         Kills++;
-        if (e is Nemesis) { CameraShake.Add(1f); HitStop(0.25f); }
-        else CameraShake.Add(0.12f);
+        if (e is Nemesis) { CameraShake.Add(1f); HitStop(nemesisDeathPause); }
+        else { CameraShake.Add(0.12f); CoinWallet.Add(coinsPerKill); }
     }
 
-    void StartRun()
+    public void StartRun()
     {
         if (!InDossier) return;
+        MainScreen.Close();
         InDossier = false;
         ApplyStolenTricks();
         SetPlayerEnabled(true);
@@ -135,7 +192,7 @@ public class GameManager : MonoBehaviour
         if (playerHealth == null) return;
         var pc = playerHealth.GetComponent<PlayerController>();
         var ps = playerHealth.GetComponent<PlayerShooter>();
-        foreach (string t in NemesisSave.Data.stolenTricks)
+        foreach (string t in NemesisSave.StolenTricks)
         {
             if (t == "Predictor" && ps) ps.bulletSpeed *= 1.15f;
             else if (t == "Sniper" && ps) ps.damage += 2;
@@ -155,6 +212,7 @@ public class GameManager : MonoBehaviour
 
     public void HitStop(float seconds)
     {
+        if (seconds <= 0f) return;
         if (Time.timeScale < 0.99f) return;   // already paused (dossier, upgrade, another hit-stop)
         StartCoroutine(HitStopRoutine(seconds));
     }
@@ -174,17 +232,107 @@ public class GameManager : MonoBehaviour
         bool fought = dir != null && (dir.CurrentPhase == NemesisDirector.Phase.Fight || dir.CurrentPhase == NemesisDirector.Phase.Defeated);
         IReadOnlyList<NemesisTrait> traits = dir != null ? dir.Traits : null;
         List<string> build = UpgradeManager.I != null ? UpgradeManager.I.Picked : null;
-        NemesisSave.RecordRun(Won, fought, RunTime, PlayProfile.I, LearnedLines(), traits, build);
+        NemesisSave.RecordRun(Won, fought, RunTime, PlayProfile.I, LearnedLines(), traits, build, Kills);
     }
 
     void HandlePlayerDeath()
     {
+        if (isOver || downed) return;
+
+        // Revive is offered only before the Nemesis arrives. Losing to the Nemesis is
+        // always a real loss: no coins or ads can buy a way past it.
+        NemesisDirector dir = NemesisDirector.I;
+        bool beforeNemesis = dir == null || dir.CurrentPhase == NemesisDirector.Phase.Waves || dir.CurrentPhase == NemesisDirector.Phase.Incoming;
+        if (beforeNemesis)
+        {
+            downed = true;
+            downedAt = Time.unscaledTime;
+            DisablePlayer();
+            CoinWallet.Save();
+            StopAllCoroutines();   // cancel a running hit-stop so it can't unpause the game
+            Time.timeScale = 0f;
+            return;
+        }
+        FinishDeath();
+    }
+
+    // "Give up" on the revive screen, or any death against the Nemesis: the normal lose flow.
+    void FinishDeath()
+    {
         if (isOver) return;
+        if (downed)
+        {
+            downed = false;
+            Time.timeScale = 1f;
+        }
         isOver = true;
         overAt = Time.unscaledTime;
         Won = false;
         DisablePlayer();
         RecordRun();
+    }
+
+    void ReviveWithCoins()
+    {
+        if (!downed || !CanUseReviveScreen) return;
+        if (!CoinWallet.Spend(reviveCost)) return;
+        Revive();
+    }
+
+    void ReviveWithAd()
+    {
+        if (!downed || !CanUseReviveScreen) return;
+        RewardedAd.Show(this, placeholderAdSeconds, () => { if (downed) Revive(); }, null);
+    }
+
+    void GiveUp()
+    {
+        if (!downed || !CanUseReviveScreen) return;
+        FinishDeath();
+    }
+
+    // Back on the same spot, at the same moment, with some HP and a short untouchable window.
+    void Revive()
+    {
+        if (!downed || playerHealth == null) return;
+        downed = false;
+
+        int hp = Mathf.CeilToInt(playerHealth.maxHP * reviveHealthPercent);
+        playerHealth.Revive(hp, reviveInvulnSeconds);
+        var flash = playerHealth.GetComponent<HitFlash>();
+        if (flash) flash.Blink(reviveInvulnSeconds);
+
+        PushEnemiesAway(playerHealth.transform.position);
+
+        Time.timeScale = 1f;
+        SetPlayerEnabled(true);
+        ShowBanner("BACK IN THE FIGHT", 1.2f);
+    }
+
+    // A light shove so the player isn't revived inside a crowd. Enemy arrows close by are removed.
+    void PushEnemiesAway(Vector3 center)
+    {
+        if (revivePushRadius <= 0f) return;
+        foreach (Enemy e in Enemy.All)
+        {
+            if (e == null || e is Nemesis) continue;
+            Vector3 d = e.transform.position - center;
+            d.y = 0f;
+            float m = d.magnitude;
+            if (m >= revivePushRadius) continue;
+            Vector3 dir = m > 0.01f ? d / m : Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
+            Vector3 p = e.transform.position + dir * revivePushDistance * (1f - m / revivePushRadius * 0.5f);
+            p.x = Mathf.Clamp(p.x, -e.boundX, e.boundX);
+            p.z = Mathf.Clamp(p.z, -e.boundZ, e.boundZ);
+            e.transform.position = p;
+        }
+        foreach (Bullet b in FindObjectsByType<Bullet>(FindObjectsSortMode.None))
+        {
+            if (b == null || b.FromPlayer) continue;
+            Vector3 d = b.transform.position - center;
+            d.y = 0f;
+            if (d.magnitude < revivePushRadius) Destroy(b.gameObject);
+        }
     }
 
     public void Win()
@@ -220,6 +368,12 @@ public class GameManager : MonoBehaviour
         var kb = Keyboard.current;
         if (InDossier && kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
             StartRun();
+        if (downed && CanUseReviveScreen && kb != null)
+        {
+            if (kb.digit1Key.wasPressedThisFrame) ReviveWithAd();
+            else if (kb.digit2Key.wasPressedThisFrame) ReviveWithCoins();
+            else if (kb.digit3Key.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame) GiveUp();
+        }
         if (isOver && CanLeaveEndScreen && kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
             FightAgain();
         if (isOver && CanLeaveEndScreen && kb != null && kb.rKey.wasPressedThisFrame)
@@ -268,8 +422,11 @@ public class GameManager : MonoBehaviour
 
         if (InDossier)
         {
+            if (MainScreen.IsOpen) return;   // the main screen draws itself (uGUI)
             DrawDossier();
             DrawMuteButton();
+            if (useMainScreen && GUI.Button(new Rect(16 * s, 12 * s, 110 * s, 30 * s), "<  BACK", smallButtonStyle))
+                MainScreen.Open();
             return;
         }
         DrawMuteButton();
@@ -282,6 +439,7 @@ public class GameManager : MonoBehaviour
             float pct = playerHealth.HP / (float)playerHealth.maxHP;
             DrawRect(new Rect(bar.x + 2 * s, bar.y + 2 * s, (bar.width - 4 * s) * pct, bar.height - 4 * s), pct > 0.3f ? UiAccent : UiDanger);
             GUI.Label(new Rect(bar.x, bar.yMax + 2 * s, 300 * s, 22 * s), "HP " + playerHealth.HP + " / " + playerHealth.maxHP, smallStyle);
+            Label(new Rect(bar.x, bar.yMax + 22 * s, 300 * s, 22 * s), "Coins " + CoinWallet.Coins, smallStyle, UiHighlight);
         }
 
         // Status line (top centre)
@@ -295,12 +453,13 @@ public class GameManager : MonoBehaviour
             GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 60 * s), banner, bigStyle);
 
         bool choosing = UpgradeManager.I != null && UpgradeManager.I.Choosing;
-        if (!isOver && !choosing && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Incoming) DrawIncoming(dir);
+        if (!isOver && !downed && !choosing && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Incoming) DrawIncoming(dir);
         if (!isOver && dir != null && dir.CurrentPhase == NemesisDirector.Phase.Fight && dir.Current != null) DrawBossBar(dir);
         if (isOver) DrawEndScreen(dir);
+        if (downed) DrawReviveScreen();
 
         // First-ever run: a short how-to in the middle of the screen for the first few seconds
-        if (firstEverRun && !isOver && RunTime < 8f)
+        if (firstEverRun && !isOver && !downed && RunTime < 8f)
         {
             float w = 540 * s, rowH = 26 * s;
             Rect panel = new Rect((Screen.width - w) / 2f, Screen.height * 0.62f, w, rowH * 3.4f);
@@ -311,7 +470,7 @@ public class GameManager : MonoBehaviour
         }
 
         // Controls hint (bottom left)
-        if (!isOver)
+        if (!isOver && !downed)
             Label(new Rect(16 * s, Screen.height - 30 * s, 600 * s, 24 * s), "WASD move · Mouse aim · Hold left-click shoot · Space dash", smallStyle, UiDim);
     }
 
@@ -348,7 +507,7 @@ public class GameManager : MonoBehaviour
 
         var names = new List<string>();
         foreach (NemesisTrait t in dir.Traits) names.Add(NemesisDirector.TraitName(t));
-        Label(new Rect(0, bar.yMax + 2 * s, Screen.width, 22 * s), "GRUDGE (Rank " + dir.Current.Rank + ")  ·  " + string.Join("  ·  ", names), centerStyle, NemesisViolet);
+        Label(new Rect(0, bar.yMax + 2 * s, Screen.width, 22 * s), ArenaManager.Current.hudName + " (Rank " + dir.Current.Rank + ")  ·  " + string.Join("  ·  ", names), centerStyle, NemesisViolet);
     }
 
     void DrawEndScreen(NemesisDirector dir)
@@ -361,14 +520,14 @@ public class GameManager : MonoBehaviour
         Color titleColor;
         if (Won)
         {
-            title = "GRUDGE DEFEATED";
+            title = ArenaManager.Current.hudName + " DEFEATED";
             string stolen = NemesisSave.Data.lastStolen;
             subtitle = string.IsNullOrEmpty(stolen) ? "It will remember this." : "You stole a trick: " + NemesisSave.TrickPerk(stolen);
             titleColor = UiAccent;
         }
         else if (foughtNemesis)
         {
-            title = "GRUDGE WINS";
+            title = ArenaManager.Current.hudName + " WINS";
             subtitle = "It ranks up to Rank " + NemesisSave.Data.rank + ". It remembers you.";
             titleColor = NemesisViolet;
         }
@@ -400,7 +559,51 @@ public class GameManager : MonoBehaviour
         float by = Screen.height - 90 * s;
         string again = Won ? "FIGHT AGAIN  (Space)" : "REVENGE  (Space)";
         if (GUI.Button(new Rect(Screen.width / 2f - bw - gap / 2f, by, bw, bh), again, buttonStyle)) FightAgain();
-        if (GUI.Button(new Rect(Screen.width / 2f + gap / 2f, by, bw, bh), "DOSSIER  (R)", buttonStyle)) OpenDossier();
+        if (GUI.Button(new Rect(Screen.width / 2f + gap / 2f, by, bw, bh), (useMainScreen ? "MENU  (R)" : "DOSSIER  (R)"), buttonStyle)) OpenDossier();
+    }
+
+    // ================= REVIVE SCREEN (waves only) =================
+    void DrawReviveScreen()
+    {
+        float s = S;
+        DrawRect(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.6f));
+
+        if (RewardedAd.IsPlaying)
+        {
+            // Placeholder ad. A real rewarded ad covers the screen itself.
+            DrawRect(new Rect(0, 0, Screen.width, Screen.height), new Color(0.03f, 0.04f, 0.06f, 0.95f));
+            Label(new Rect(0, Screen.height * 0.4f, Screen.width, 50 * s), "Ad playing...", bigStyle, UiText);
+            Label(new Rect(0, Screen.height * 0.4f + 48 * s, Screen.width, 24 * s),
+                "You'll be back in " + Mathf.CeilToInt(RewardedAd.PlaceholderSecondsLeft) + "s", centerStyle, UiDim);
+            return;
+        }
+
+        float top = Screen.height * 0.2f;
+        Label(new Rect(0, top, Screen.width, 50 * s), "YOU DIED", bigStyle, UiDanger);
+        Label(new Rect(0, top + 44 * s, Screen.width, 24 * s), "Get back up right here, with half your HP?", centerStyle, UiText);
+        Label(new Rect(0, top + 68 * s, Screen.width, 24 * s), "Time " + FormatTime(RunTime) + "  ·  Kills " + Kills + "  ·  Coins " + CoinWallet.Coins, centerStyle, UiDim);
+
+        float bw = 300 * s, bh = 44 * s, gap = 12 * s;
+        float x = (Screen.width - bw) / 2f;
+        float y = top + 112 * s;
+        bool ready = CanUseReviveScreen;
+
+        GUI.enabled = ready;
+        if (GUI.Button(new Rect(x, y, bw, bh), "WATCH AN AD  (1)", buttonStyle)) ReviveWithAd();
+        y += bh + gap;
+
+        bool canPay = CoinWallet.CanAfford(reviveCost);
+        GUI.enabled = ready && canPay;
+        if (GUI.Button(new Rect(x, y, bw, bh), "USE " + reviveCost + " COINS  (2)", buttonStyle)) ReviveWithCoins();
+        if (!canPay)
+            Label(new Rect(0, y + bh, Screen.width, 20 * s), "You have " + CoinWallet.Coins + ". Each enemy you kill gives " + coinsPerKill + ".", centerStyle, UiDim);
+        y += bh + gap + (canPay ? 0f : 18 * s);
+
+        GUI.enabled = ready;
+        if (GUI.Button(new Rect(x, y, bw, bh), "GIVE UP  (3)", buttonStyle)) GiveUp();
+        GUI.enabled = true;
+
+        Label(new Rect(0, y + bh + 14 * s, Screen.width, 22 * s), "No revives against the Nemesis.", centerStyle, NemesisViolet);
     }
 
     // ================= NEMESIS DOSSIER (start screen) =================
@@ -416,14 +619,14 @@ public class GameManager : MonoBehaviour
 
         if (d.runs == 0)
         {
-            Label(new Rect(0, y, Screen.width, row), "GRUDGE hasn't met you yet.", centerStyle, UiText);
+            Label(new Rect(0, y, Screen.width, row), ArenaManager.Current.hudName + " hasn't met you yet.", centerStyle, UiText);
             Label(new Rect(0, y + row, Screen.width, row), "Survive the waves. While you fight, it studies how you move.", centerStyle, UiDim);
             Label(new Rect(0, y + row * 2, Screen.width, row), "Then it comes for you, built to beat YOUR habits.", centerStyle, UiDim);
             y += row * 3.6f;
         }
         else
         {
-            Label(new Rect(0, y, Screen.width, row), "GRUDGE  ·  Rank " + d.rank + (d.hardened ? "  ·  Hardened" : ""), centerStyle, UiText);
+            Label(new Rect(0, y, Screen.width, row), ArenaManager.Current.hudName + "  ·  Rank " + d.rank + (d.hardened ? "  ·  Hardened" : ""), centerStyle, UiText);
             Label(new Rect(0, y + row, Screen.width, row), "It has beaten you " + d.beatYou + "x  ·  You have beaten it " + d.youBeatIt + "x  ·  Runs " + d.runs, centerStyle, UiDim);
             y += row * 2.4f;
 
@@ -449,10 +652,10 @@ public class GameManager : MonoBehaviour
                 y += panel.height + 8 * s;
             }
 
-            if (d.stolenTricks.Count > 0)
+            if (NemesisSave.StolenTricks.Count > 0)
             {
                 var perks = new List<string>();
-                foreach (string t in d.stolenTricks) perks.Add(NemesisSave.TrickPerk(t));
+                foreach (string t in NemesisSave.StolenTricks) perks.Add(NemesisSave.TrickPerk(t));
                 Label(new Rect(x, y, w, row * 2f), "Your stolen tricks: " + string.Join("  ·  ", perks), smallStyle, UiAccent);
                 y += row * 2f;
             }

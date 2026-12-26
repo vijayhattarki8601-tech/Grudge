@@ -15,7 +15,8 @@ public static class VoxelModel
     static readonly Dictionary<string, Mesh> meshCache = new Dictionary<string, Mesh>();
     static Material sharedMat;
     static Texture2D paletteTex;
-    const int PaletteSize = 64;   // room to grow; the generator uses 36
+    static int paletteCount;      // how many colours are in the texture so far
+    const int PaletteSize = 64;   // room to grow; the generators use 54
 
     public static Data Load(string name)
     {
@@ -38,7 +39,12 @@ public static class VoxelModel
 
     public static Material SharedMaterial(Data d)
     {
-        if (sharedMat != null) return sharedMat;
+        if (sharedMat != null)
+        {
+            // Newer models can carry extra colours at the end of the palette: add them to the texture.
+            if (d.palette != null && d.palette.Length > paletteCount && paletteTex != null) FillPalette(d);
+            return sharedMat;
+        }
 
         paletteTex = new Texture2D(PaletteSize, 1, TextureFormat.RGBA32, false)
         {
@@ -46,14 +52,7 @@ public static class VoxelModel
             wrapMode = TextureWrapMode.Clamp,
             name = "VoxelPalette"
         };
-        var cols = new Color[PaletteSize];
-        for (int i = 0; i < PaletteSize; i++)
-        {
-            cols[i] = Color.magenta;
-            if (d.palette != null && i < d.palette.Length) ColorUtility.TryParseHtmlString(d.palette[i], out cols[i]);
-        }
-        paletteTex.SetPixels(cols);
-        paletteTex.Apply();
+        FillPalette(d);
 
         // Prefer the material asset (keeps the shader in WebGL builds); fall back to URP Lit.
         Material template = Resources.Load<Material>("Voxels/M_Voxel");
@@ -65,6 +64,31 @@ public static class VoxelModel
         sharedMat.EnableKeyword("_EMISSION");
         sharedMat.SetColor("_EmissionColor", Color.black);
         return sharedMat;
+    }
+
+    // Loads models and builds their meshes ahead of time, so the first spawn doesn't stall a frame.
+    public static void Prewarm(params string[] names)
+    {
+        foreach (string name in names)
+        {
+            Data d = Load(name);
+            if (d == null) continue;
+            SharedMaterial(d);
+            foreach (Part p in d.parts) GetMesh(d, p);
+        }
+    }
+
+    static void FillPalette(Data d)
+    {
+        var cols = new Color[PaletteSize];
+        for (int i = 0; i < PaletteSize; i++)
+        {
+            cols[i] = Color.magenta;
+            if (d.palette != null && i < d.palette.Length) ColorUtility.TryParseHtmlString(d.palette[i], out cols[i]);
+        }
+        paletteTex.SetPixels(cols);
+        paletteTex.Apply();
+        paletteCount = d.palette != null ? d.palette.Length : 0;
     }
 
     // Builds the model under 'parent'. Returns the root and a lookup of parts by name.

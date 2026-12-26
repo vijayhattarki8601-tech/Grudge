@@ -1,6 +1,7 @@
 using UnityEngine;
 
-// GRUDGE - A splash of blood on the floor where an enemy dies, made of small flat voxel squares.
+// GRUDGE - A splash of blood on the floor where the Nemesis dies, made of small flat voxel squares.
+// Regular enemies (Chaser, Gunner) no longer bleed: they break into ice instead (IceShatter).
 // It splashes out quickly, then shrinks away; gone within about 2.5 seconds.
 // Sets itself up when the game starts (no scene setup needed). Material: Resources/Gada/M_Blood.
 public class BloodSplat : MonoBehaviour
@@ -23,8 +24,8 @@ public class BloodSplat : MonoBehaviour
 
     static void OnDied(Enemy e)
     {
-        if (e == null) return;
-        Spawn(e.transform.position, e is Nemesis ? 2.2f : 1f);
+        if (e == null || !(e is Nemesis)) return;   // regular enemies use IceShatter now
+        Spawn(e.transform.position, 2.2f);
     }
 
     public static void Spawn(Vector3 at, float size = 1f)
