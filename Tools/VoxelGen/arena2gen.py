@@ -1,9 +1,13 @@
-"""GRUDGE - Art for Arena 2 ("Test Arena"): mossy stone ruins, two enemies and Test Boss 1.
+"""GRUDGE - Art for Arena 2 ("Jungle"): a mossy stone square with a river on two sides and trees on the
+other two, two enemies and Test Boss 1.
 
 Uses the building blocks in voxelgen.py and writes:
   - Assets/Resources/Voxels/<Name>.json          (models, read by VoxelModel.cs)
-  - Assets/Resources/Arenas/T_RuinsFloor.png     (30 x 20 m floor, 16 px per metre)
-  - Assets/Resources/Arenas/T_RuinsOuter.png     (tiles, for the ground outside the walls)
+  - Assets/Resources/Arenas/T_RuinsFloor.png     (30 x 20 m floor)
+  - Assets/Resources/Arenas/T_RuinsOuter.png     (grass tile, 8 x 8 m, for the ground far outside)
+  - Assets/Resources/Arenas/T_JungleGround.png   (grass and river banks around the walls, 96 x 48 m)
+  - Assets/Resources/Arenas/T_JungleWater.png    (flowing water tile, 4 m across x 16 m along the river)
+All textures are 8 px per metre.
   - Tools/VoxelGen/previews/<Name>.png
 
 Run:  python3 arena2gen.py <unity_project_root>
@@ -18,7 +22,7 @@ import sys
 
 import voxelgen as g
 from voxelgen import (Model, box, put, sphere, humanoid, add_bow, VIOLET, VIOLET_D, MAGENTA, RED, RED_D,
-                      ORANGE, ORANGE_D, STEEL, STEEL_D, DWOOD_D, HAIR, FLAME)
+                      ORANGE, ORANGE_D, STEEL, STEEL_D, HAIR)
 
 # Colours only Arena 2 uses. They are added AFTER the shared palette, so the older models keep their numbers.
 FIRST = len(g.PALETTE)
@@ -35,15 +39,25 @@ g.PALETTE.extend([
     "#4E8A3A",  # leaf (Bomber)
     "#2F5F2A",  # leaf dark
     "#FFE9B8",  # tooth
+    "#7F9489",  # ruin stone, sunlit
+    "#2F6136",  # tree leaves (outside the walls only)
+    "#21472A",  # tree leaves dark
+    "#447D40",  # tree leaves light
+    "#66A04C",  # tree leaves, sunlit
+    "#5A3826",  # tree trunk
+    "#7A5230",  # reed head
+    "#F3DDD8",  # lily flower
+    "#B4DCDD",  # river foam
 ])
-STONE, STONE_L, STONE_D, SHADOW, MOSS, MOSS_D, AMBER, AMBER_D, CLOAK, LEAF, LEAF_D, TOOTH = range(FIRST, FIRST + 12)
+STONE, STONE_L, STONE_D, SHADOW, MOSS, MOSS_D, AMBER, AMBER_D, CLOAK, LEAF, LEAF_D, TOOTH, \
+    STONE_H, TREE, TREE_D, TREE_L, TREE_H, TRUNK, REED, LILY, FOAM = range(FIRST, FIRST + 21)
 
 
 def mossy(v, seed, share=0.35):
     """Moss on some of the upward faces, with a few strands hanging down the arena side."""
     r = random.Random(seed)
     for (x, y, z) in sorted(v):
-        if (x, y + 1, z) not in v and v[(x, y, z)] in (STONE, STONE_L, STONE_D) and r.random() < share:
+        if (x, y + 1, z) not in v and v[(x, y, z)] in (STONE, STONE_L, STONE_D, STONE_H) and r.random() < share:
             v[(x, y, z)] = MOSS if r.random() < 0.6 else MOSS_D
             if r.random() < 0.35:
                 for d in range(1, r.randint(2, 4)):
@@ -53,95 +67,124 @@ def mossy(v, seed, share=0.35):
 
 # ---------------------------------------------------------------- environment (voxel = 0.25 m, +Z faces the arena)
 def ruin_wall(name="RuinWall", h=8, seed=1):
+    """4 m of straight wall: dark bricks on the face, a cap of big lighter blocks on top."""
     m = Model(name, 0.25, h)
     v = m.part("wall")
     r = random.Random(seed)
-    for x in range(-8, 8, 2):                       # broken top: every 2-voxel column has its own height
-        top = h - (r.choice((0, 0, 1, 2, 3)) if h >= 6 else r.choice((0, 0, 1)))
-        box(v, x, x + 2, 0, top, -2, 2, STONE)
-    for (x, y, z) in list(v):                       # block courses
-        if y % 3 == 2:
-            v[(x, y, z)] = STONE_D
-        elif ((x + (y // 3) * 2) % 5) == 0:
-            v[(x, y, z)] = STONE_L
+    for y in range(h - 2):                          # brick face, every other course shifted
+        for x in range(-8, 8):
+            seam = y % 2 == 0 and (x + (y // 2) * 3) % 6 == 0
+            c = STONE_D if y % 2 else STONE
+            box(v, x, x + 1, y, y + 1, -2, 2, SHADOW if seam else c)
+    x = -8
+    for w in (5, 6, 5) if seed % 2 else (6, 5, 5):   # cap blocks, with a dark joint between them
+        c = r.choice((STONE, STONE_L, STONE_L, STONE_H))
+        box(v, x, x + w, h - 2, h, -2, 3, c)
+        box(v, x, x + 1, h - 2, h, -2, 3, STONE_D)
+        x += w
     box(v, -8, 8, 0, 1, -2, 3, STONE_D)
-    mossy(v, seed)
+    for _ in range(3):                              # moss grows in patches
+        cx, cz, rad = r.randrange(-8, 8), r.randrange(-2, 3), r.uniform(1.4, 2.8)
+        for x in range(-8, 8):
+            for z in range(-2, 3):
+                if math.hypot(x - cx, z - cz) < rad and r.random() < 0.7:
+                    v[(x, h - 1, z)] = r.choice((MOSS, MOSS, MOSS_D))
+                    if z == 2 and r.random() < 0.5:
+                        for d in range(1, r.randint(2, 4)):
+                            if (x, h - 1 - d, z) in v:
+                                v[(x, h - 1 - d, z)] = MOSS_D
     return m
 
 
 def ruin_tower():
-    m = Model("RuinTower", 0.25, 14)
+    """Square corner tower with a notched rim and a dark hollow top."""
+    m = Model("RuinTower", 0.25, 12)
     v = m.part("tower")
-    r = random.Random(4)
-    for x in range(-4, 4):
-        for z in range(-4, 4):
-            top = 9 + r.choice((0, 1, 2)) + (3 if x < -1 and z > 0 else 0)
-            box(v, x, x + 1, 0, top, z, z + 1, STONE)
+    for y in range(10):
+        box(v, -5, 5, y, y + 1, -5, 5, STONE_D if y % 3 == 2 else STONE)
     for (x, y, z) in list(v):
-        if y % 4 == 3:
-            v[(x, y, z)] = STONE_D
-        elif (x * 3 + y * 5 + z * 7) % 11 == 0:
-            v[(x, y, z)] = STONE_L
-    box(v, -5, 5, 0, 2, -5, 5, STONE_D)
-    box(v, -1, 1, 4, 7, 3, 4, SHADOW)
-    mossy(v, 4, 0.5)
+        if y % 3 != 2 and (x + z + (y // 3) * 2) % 5 == 0:
+            v[(x, y, z)] = SHADOW
+    box(v, -5, 5, 0, 1, -5, 5, STONE_D)
+    box(v, -3, 3, 9, 10, -3, 3, SHADOW)
+    box(v, -2, 2, 9, 10, -2, 2, STONE_D)
+    for a in (-5, -1, 3):                           # rim stones
+        for b in (-5, -1, 3):
+            if a == b == -1:
+                continue
+            box(v, a, a + 2, 10, 11, b, b + 2, STONE_H if (a + b) % 3 else STONE_L)
+    mossy(v, 4, 0.22)
     return m
 
 
-def ruin_gate():
-    """Two carved stone posts and a cracked lintel, 8 m wide like the desert gateway."""
-    m = Model("RuinGate", 0.25, 18)
-    v = m.part("gate")
-    box(v, -16, 16, 0, 7, -2, 2, STONE)
-    for x0 in (-8, 4):
-        box(v, x0, x0 + 4, 0, 13, -3, 4, STONE_L)
-        for y in (3, 7, 11):
-            box(v, x0, x0 + 4, y, y + 1, -3, 4, STONE_D)
-    box(v, -4, 4, 0, 11, -1, 3, SHADOW)
-    box(v, -9, 9, 13, 15, -3, 4, STONE)
-    box(v, -2, 0, 14, 15, -3, 4, SHADOW)             # the crack in the lintel
-    box(v, 3, 9, 15, 16, -2, 3, STONE_D)
-    for x0 in (-13, 11):                             # square window holes
-        box(v, x0, x0 + 2, 3, 5, 1, 2, SHADOW)
-    mossy(v, 9, 0.45)
-    return m
-
-
-def ruin_pillar():
-    m = Model("RuinPillar", 0.25, 12)
-    v = m.part("pillar")
-    box(v, -2, 2, 0, 1, -2, 2, STONE_D)
-    box(v, -1, 1, 1, 9, -1, 1, STONE_L)
-    box(v, -1, 0, 9, 11, -1, 1, STONE)
-    box(v, -2, 2, 5, 6, -2, 2, STONE)
-    mossy(v, 12, 0.5)
-    return m
-
-
-def jungle_tree():
-    m = Model("JungleTree", 0.25, 22)
+def jungle_tree(name="JungleTree", seed=21):
+    """A round, dense crown made of leaf clumps on a short trunk."""
+    m = Model(name, 0.25, 18)
     v = m.part("tree")
-    box(v, -1, 1, 0, 11, -1, 1, DWOOD_D)
+    box(v, -1, 1, 0, 8, -1, 1, TRUNK)
     for (x, z) in ((-2, 0), (1, -1), (0, 1), (-1, -2)):
-        box(v, x, x + 1, 0, 2, z, z + 1, DWOOD_D)
-    r = random.Random(21)
-    for (cx, cy, cz, rad) in ((0, 13, 0, 5.2), (-4, 11, 1, 3.4), (4, 12, -1, 3.6), (0, 17, 1, 3.2)):
-        n = int(math.ceil(rad))
-        for x in range(-n, n + 1):
-            for y in range(-n, n + 1):
-                for z in range(-n, n + 1):
-                    if x * x + (y * 1.5) ** 2 + z * z <= rad * rad and r.random() > 0.06:
-                        put(v, cx + x, cy + y, cz + z, MOSS if r.random() < 0.62 and y >= 0 else MOSS_D)
+        put(v, x, 0, z, TRUNK)
+    r = random.Random(seed)
+    cy = 11
+    blobs = [(0, cy, 0, 5.6)]
+    for i in range(7):
+        a = i * math.tau / 7 + r.random() * 0.5
+        blobs.append((math.cos(a) * 3.6, cy + r.uniform(-1.5, 1.5), math.sin(a) * 3.6, r.uniform(3.1, 3.9)))
+    crown = {(x, y, z) for x in range(-9, 10) for y in range(4, 19) for z in range(-9, 10)
+             if any((x - a) ** 2 + ((y - b) * 1.15) ** 2 + (z - c) ** 2 <= q * q for a, b, c, q in blobs)}
+    for (x, y, z) in crown:
+        v[(x, y, z)] = TREE_D if y < cy - 1 else TREE
+    skin = sorted(k for k in crown if (k[0], k[1] + 1, k[2]) not in crown and k[1] >= cy - 1)
+    for (a, b, c) in r.sample(skin, min(16, len(skin))):     # clumps: light on top, dark between
+        light = b > cy + 1 and r.random() < 0.75
+        for (x, y, z) in skin:
+            d = math.sqrt((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2)
+            if d < 2.3:
+                v[(x, y, z)] = TREE_H if light and d < 1.1 else TREE_L if light else TREE
+            elif d < 3 and v[(x, y, z)] == TREE:
+                v[(x, y, z)] = TREE_D
     return m
 
 
-def ruin_brazier():
-    m = Model("RuinBrazier", 0.2, 7)
-    v = m.part("brazier")
-    box(v, -1, 1, 0, 3, -1, 1, STONE_D)
-    box(v, -2, 2, 3, 5, -2, 2, STONE)
-    box(v, -1, 1, 5, 6, -1, 1, FLAME)
-    put(v, 0, 6, 0, FLAME)
+# ---------------------------------------------------------------- river props (y = 0 is the water)
+def river_rock():
+    m = Model("RiverRock", 0.125, 5)
+    v = m.part("rock")
+    r = random.Random(3)
+    for x in range(-7, 8):
+        for z in range(-6, 7):
+            d = math.sqrt((x / 5.0) ** 2 + (z / 4.0) ** 2)
+            if d <= 1:
+                top = 1 + round(3 * math.sqrt(1 - d * d))
+                for y in range(top):
+                    put(v, x, y, z, STONE_H if y == top - 1 and x < 1 and z > -1 else STONE_L if y == top - 1 else STONE_D)
+            elif d <= 1.38 and r.random() < 0.8:
+                put(v, x, 0, z, FOAM)
+    return m
+
+
+def lily_pads():
+    m = Model("LilyPads", 0.125, 3)
+    v = m.part("pads")
+    for (cx, cz, rad) in ((0, 0, 3.2), (7, -3, 2.6)):
+        for x in range(-4, 5):
+            for z in range(-4, 5):
+                if math.hypot(x, z) <= rad and not (x > 0 and z == 0):
+                    put(v, cx + x, 0, cz + z, TREE_H if z > 0 else TREE_L)
+    for (x, z) in ((-1, 0), (0, 1), (-1, 1), (-2, 1), (-1, 2)):
+        put(v, x, 1, z, LILY)
+    put(v, -1, 2, 1, LILY)
+    return m
+
+
+def reeds():
+    m = Model("Reeds", 0.1, 13)
+    v = m.part("reeds")
+    for (x, z, h) in ((0, 0, 11), (2, 1, 8), (-2, 1, 9), (4, -1, 10), (-3, -2, 7), (1, -2, 6)):
+        box(v, x, x + 1, 0, h, z, z + 1, TREE_L)
+        box(v, x, x + 1, 0, 2, z, z + 1, TREE_D)
+        if h > 8:
+            box(v, x, x + 1, h - 2, h + 1, z, z + 1, REED)
     return m
 
 
@@ -285,8 +328,8 @@ def test_boss_1():
     return m
 
 
-MODELS = [ruin_wall, lambda: ruin_wall("RuinWallB", 8, 7), lambda: ruin_wall("RuinWallLow", 5, 3), ruin_tower, ruin_gate,
-          ruin_pillar, jungle_tree, ruin_brazier, bomber_plant, roller_beetle, roller_ball,
+MODELS = [ruin_wall, lambda: ruin_wall("RuinWallB", 8, 6), lambda: ruin_wall("RuinWallLow", 5, 3), ruin_tower,
+          jungle_tree, lambda: jungle_tree("JungleTreeB", 8), river_rock, lily_pads, reeds, bomber_plant, roller_beetle, roller_ball,
           spore_bomb, spore_puddle, test_boss_1]
 
 
@@ -295,66 +338,150 @@ def hexc(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def jitter(c, r, a=3):
-    return tuple(max(0, min(255, v + r.randint(-a, a))) for v in c)
-
-
 def mix(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def floor_texture(path, W=480, H=320, seed=11):
-    """Big uneven slabs with moss in the joints and a worn stone ring in the middle."""
+PX = 8                                         # texture pixels per metre
+GRASS = [hexc(c) for c in ("#29452C", "#325336", "#3A5E3B", "#476F43")]
+SAND = [hexc(c) for c in ("#54472F", "#75633F", "#947F56")]
+WATER = [hexc(c) for c in ("#17405C", "#1D5474", "#266C8E", "#3A8DAC", "#6CBCCB", "#B4DCDD")]
+
+
+def floor_texture(path, W=240, H=160, seed=11):
+    """Rows of big slabs, moss in the corners, and a stone ring with a carved diamond in the middle."""
     from PIL import Image
     r = random.Random(seed)
-    slabs = [hexc(c) for c in ("#46524C", "#414C47", "#4B5851", "#3E4944", "#48554B")]
-    grout, moss, moss_d = hexc("#2C352F"), hexc("#43583A"), hexc("#374A31")
+    slabs = [hexc(c) for c in ("#3D4D48", "#42544F", "#3F514A", "#475A53", "#4A6158")]
+    grout, dark, ring = hexc("#2F3D3F"), hexc("#222D2F"), hexc("#566B63")
+    moss = [hexc(c) for c in ("#3A5A35", "#3A5A35", "#4A6B3B")]
     img = Image.new("RGB", (W, H))
     px = img.load()
-    y0 = 0
-    while y0 < H:
-        h = r.choice((24, 32, 40))
-        x0 = -r.randrange(0, 40)
+    for row, y0 in enumerate(range(0, H, 16)):
+        x0 = -(row % 2) * 10
         while x0 < W:
-            w = r.choice((32, 48, 64))
+            w = r.choice((16, 20, 20, 24))
             col = r.choice(slabs)
-            for y in range(y0, min(H, y0 + h)):
+            for y in range(y0, min(H, y0 + 16)):
                 for x in range(max(0, x0), min(W, x0 + w)):
-                    px[x, y] = grout if y == y0 or x == x0 else jitter(col, r)
+                    if y == y0 + 15 or x == x0 + w - 1:
+                        px[x, y] = grout
+                    else:
+                        px[x, y] = mix(col, (255, 255, 255), 0.07) if y == y0 or x == x0 else col
+                        if r.random() < 0.02:
+                            px[x, y] = mix(col, grout, 0.6)
+            if r.random() < 0.22:                          # a crack
+                x, y = x0 + r.randint(4, w - 5), y0 + 3
+                for _ in range(8):
+                    if 0 <= x < W and y < H:
+                        px[x, y] = grout
+                    x, y = x + r.choice((-1, 0, 1)), y + 1
             x0 += w
-        y0 += h
-    cx, cy = W / 2, H / 2                      # muted ring, so danger zones stay the brightest circles
+    cx, cy = W / 2, H / 2
     for y in range(H):
         for x in range(W):
-            d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
-            a = math.atan2(y + 0.5 - cy, x + 0.5 - cx)
-            if 52 <= d < 55 or 30 <= d < 32:
-                px[x, y] = grout
-            elif 32 <= d < 52:
-                px[x, y] = grout if abs(math.sin(a * 6)) < 0.05 else jitter(hexc("#55635A"), r)
-    patches = [(r.randrange(W), r.randrange(H), r.randint(12, 34)) for _ in range(16)]
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            d = math.hypot(dx, dy)
+            a = (math.atan2(dy, dx) + math.pi / 8) % (math.pi / 4)
+            if abs(d - 33) < 1 or abs(d - 20) < 0.9:
+                px[x, y] = dark
+            elif 20 < d < 33:
+                px[x, y] = dark if min(a, math.pi / 4 - a) * d < 0.6 else ring
+            elif d < 20:
+                k = abs(dx) + abs(dy)
+                if abs(k - 13) < 1 or abs(k - 7) < 1 or k < 2:
+                    px[x, y] = grout
     for y in range(H):
         for x in range(W):
-            t = max(0.0, 1.0 - min(x, y, W - 1 - x, H - 1 - y) / 26.0)
-            for (dx, dy, rad) in patches:
-                t = max(t, (1.0 - math.hypot(x - dx, y - dy) / rad) * 0.85)
-            if px[x, y] == grout:
-                t += 0.25
-            t *= 0.55 + 0.45 * r.random()
-            if t > 0.32:
-                px[x, y] = jitter(mix(px[x, y], moss if r.random() < 0.6 else moss_d, min(1.0, (t - 0.2) * 1.8)), r)
+            e = min(x, y, W - 1 - x, H - 1 - y)
+            if r.random() < 0.75 * math.exp(-e / 2.6):
+                px[x, y] = r.choice(moss)
+    for _ in range(20):
+        X, Y, w = r.randint(12, W - 12), r.randint(12, H - 12), r.uniform(2.5, 5)
+        for _ in range(int(w * 12)):
+            x, y = X + round(r.gauss(0, w)), Y + round(r.gauss(0, w * 0.6))
+            if 0 <= x < W and 0 <= y < H:
+                px[x, y] = r.choice(moss)
     img.save(path)
+
+
+def grass(img, r, big):
+    """Two greens in soft patches, tufts, and (on the big picture) a few pale flowers. Wraps at the edges."""
+    W, H = img.size
+    px = img.load()
+    waves = [(r.randint(1, 14 if big else 3), r.choice((-1, 1)) * r.randint(1, 7 if big else 3), r.random() * 6.28) for _ in range(9)]
+    for y in range(H):
+        for x in range(W):
+            n = sum(math.sin(6.2832 * (x * a / W + y * b / H) + c) for a, b, c in waves)
+            px[x, y] = GRASS[2 if n > -0.4 else 1]
+    for _ in range(W * H // 240):
+        X, Y = r.randrange(W), r.randrange(H)
+        for dx, dy, c in ((0, 0, 0), (-1, -1, 3), (1, -1, 3), (0, -1, 2), (1, 0, 0), (-1, 0, 0), (2, -2, 3)):
+            px[(X + dx) % W, (Y + dy) % H] = GRASS[c]
+    if big:
+        for _ in range(W * H // 2600):
+            px[r.randrange(W), r.randrange(H)] = hexc("#C9C79C")
 
 
 def outer_texture(path, S=64, seed=5):
     from PIL import Image
-    r = random.Random(seed)
     img = Image.new("RGB", (S, S))
+    grass(img, random.Random(seed), False)
+    img.save(path)
+
+
+# The river: up the left side, round one bend, then along the top. ArenaStage.cs lays the moving water on
+# the same path, so keep these numbers the same in both files.
+RIVER_X, RIVER_Z, RIVER_BEND = -20.9, 15.8, 4.0
+
+
+def river_coord(x, z):
+    """(metres from the middle of the river, metres along it)"""
+    cx, cz = RIVER_X + RIVER_BEND, RIVER_Z - RIVER_BEND
+    if x < cx and z > cz:
+        return math.hypot(x - cx, z - cz) - RIVER_BEND, math.atan2(z - cz, cx - x) * RIVER_BEND
+    if z <= cz and x - RIVER_X < RIVER_Z - z:
+        return RIVER_X - x, z - cz
+    return z - RIVER_Z, x - cx + RIVER_BEND * math.pi / 2
+
+
+def ground_texture(path, x0=-48, x1=48, z0=-16, z1=32, seed=7):
+    from PIL import Image
+    img = Image.new("RGB", ((x1 - x0) * PX, (z1 - z0) * PX))
+    grass(img, random.Random(seed), True)
     px = img.load()
-    cols = [hexc(c) for c in ("#2F3D2A", "#2F3D2A", "#34442E", "#293625")]
-    for y in range(S):
-        for x in range(S):
-            px[x, y] = jitter(cols[r.randrange(4)], r)
+    for j in range(img.height):
+        for i in range(img.width):
+            d, s = river_coord(x0 + (i + 0.5) / PX, z1 - (j + 0.5) / PX)
+            d, s = d * PX, s * PX
+            k = 0 if d > 0 else 3
+            e = 23 + 1.3 * math.sin(s * 0.11 + k) + 0.9 * math.sin(s * 0.27 + k * 2) - abs(d)
+            if e < -6:
+                continue
+            px[i, j] = (GRASS[0] if e < -5 else SAND[2] if e < -2 else SAND[1] if e < -1 else SAND[0] if e < 0
+                        else WATER[4] if e < 1 else WATER[3] if e < 3 else WATER[2])
+    img.save(path)
+
+
+def water_texture(path, W=32, H=128, seed=9):
+    """The moving middle of the river. Its two edges are the same flat blue as the painted river beside it."""
+    from PIL import Image
+    r = random.Random(seed)
+    img = Image.new("RGB", (W, H))
+    px = img.load()
+    for y in range(H):
+        t = 6.2832 * y / H
+        for x in range(W):
+            e = 15.5 - abs(x + 0.5 - W / 2)
+            side = 1 if x < W / 2 else 4
+            deep = e > 10 + 1.3 * math.sin(3 * t + side) + math.sin(7 * t)
+            px[x, y] = WATER[0] if deep else WATER[1] if e > 3.5 + math.sin(4 * t + side) else WATER[2]
+    for _ in range(46):                                # streaks along the flow
+        x, y, n = r.randint(2, W - 3), r.randrange(H), r.randint(5, 18)
+        bright = r.random() < 0.3 and 6 < x < W - 6
+        for k in range(n):
+            c = WATER[5] if bright and n * 0.3 < k < n * 0.7 else WATER[4] if bright else WATER[3]
+            px[x + round(0.7 * math.sin(k * 0.3)), (y + k) % H] = c
     img.save(path)
 
 
@@ -373,6 +500,8 @@ def main():
         print(m.name, len(m.all_voxels()), "voxels")
     floor_texture(os.path.join(out_tex, "T_RuinsFloor.png"))
     outer_texture(os.path.join(out_tex, "T_RuinsOuter.png"))
+    ground_texture(os.path.join(out_tex, "T_JungleGround.png"))
+    water_texture(os.path.join(out_tex, "T_JungleWater.png"))
 
 
 if __name__ == "__main__":

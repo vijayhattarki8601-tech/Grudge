@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Arena2
   m_EditorClassIdentifier: Assembly-CSharp::ArenaDef
   number: 2
-  arenaName: Test Arena
+  arenaName: Jungle
   nemesisName: Test Boss 1
   hudName: TEST BOSS 1
   firstEnemy: {fileID: 478488385151090134, guid: 4c7c64ce8ea0b7d3101cdde02257efee, type: 3}
@@ -31,8 +31,11 @@ MonoBehaviour:
   look: 1
   floor: {fileID: 2800000, guid: 1d91816bd628267d20172889a4e1bb93, type: 3}
   outerGround: {fileID: 2800000, guid: 239ecf5f3bdfe011833660c7f8bac792, type: 3}
-  sunColor: {r: 0.78, g: 0.9, b: 1, a: 1}
-  sunIntensity: 1.7
+  surroundings: {fileID: 2800000, guid: 575ac671535ff320ec274ea0c68562fd, type: 3}
+  water: {fileID: 2800000, guid: f1983dd1fc9b48db88a29c82fe51c592, type: 3}
+  waterSpeed: 1.2
+  sunColor: {r: 0.95, g: 1, b: 0.9, a: 1}
+  sunIntensity: 1.9
   prewarmModels:
   - RollerBeetle
   - RollerBall

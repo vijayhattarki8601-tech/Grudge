@@ -16,7 +16,7 @@ public static class VoxelModel
     static Material sharedMat;
     static Texture2D paletteTex;
     static int paletteCount;      // how many colours are in the texture so far
-    const int PaletteSize = 64;   // room to grow; the generators use 54
+    const int PaletteSize = 64;   // room to grow; the generators use 63
 
     public static Data Load(string name)
     {

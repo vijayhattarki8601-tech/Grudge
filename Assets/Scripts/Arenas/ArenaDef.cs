@@ -7,7 +7,7 @@ using UnityEngine;
 [CreateAssetMenu(menuName = "Grudge/Arena", fileName = "Arena3")]
 public class ArenaDef : ScriptableObject
 {
-    public enum Look { SceneCourtyard, MossyRuins }
+    public enum Look { SceneCourtyard, Jungle }
 
     [System.Serializable]
     public class Wave
@@ -34,10 +34,13 @@ public class ArenaDef : ScriptableObject
     public Nemesis nemesisPrefab;
 
     [Header("Look")]
-    [Tooltip("SceneCourtyard = the arena placed in the scene. MossyRuins = built by ArenaStage.")]
+    [Tooltip("SceneCourtyard = the arena placed in the scene. Jungle = built by ArenaStage.")]
     public Look look = Look.SceneCourtyard;
     public Texture2D floor;
     public Texture2D outerGround;
+    [Tooltip("Jungle only: grass and river banks around the walls.")] public Texture2D surroundings;
+    [Tooltip("Jungle only: the moving water.")] public Texture2D water;
+    [Tooltip("Jungle only: how fast the river flows, in metres per second.")] public float waterSpeed = 1.2f;
     public Color sunColor = new Color(1f, 0.92f, 0.8f);
     public float sunIntensity = 2f;
     [Tooltip("Voxel models built behind the menu, so the first one of each doesn't stall the fight.")]
