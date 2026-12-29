@@ -175,13 +175,15 @@ public class Nemesis : Enemy
         GadaCrack.OnSlam?.Invoke();
     }
 
-    protected bool IsCharging => windingUp || charging;
+    protected virtual bool IsCharging => windingUp || charging;
+    // Bosses with their own way to close in turn the Closer charge off.
+    protected virtual bool UsesCharge => true;
 
     // True if a normal slam just happened, or the gada is already raised for the next one
     protected bool TooCloseToSlam()
     {
         if (Time.time - lastSlamTime < punishSlamGap) return true;
-        if (windingUp || charging || HasPlannedAttack) return true;
+        if (IsCharging || HasPlannedAttack) return true;
         return false;
     }
 
@@ -232,7 +234,7 @@ public class Nemesis : Enemy
             return;
         }
 
-        if (Has(NemesisTrait.Closer))
+        if (UsesCharge && Has(NemesisTrait.Closer))
         {
             chargeTimer -= Time.deltaTime * rate;
             if (chargeTimer <= 0f)
@@ -287,7 +289,7 @@ public class Nemesis : Enemy
         }
     }
 
-    void TryContact(float dist)
+    protected void TryContact(float dist)
     {
         if (dist < 1.7f && Time.time >= nextContactTime)
         {

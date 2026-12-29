@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: 664400276237832083}
   - component: {fileID: 1047546355760000473}
   m_Layer: 0
-  m_Name: TestBossArrow
+  m_Name: TestBossBall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -32,7 +32,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.45, y: 0.45, z: 0.45}
+  m_LocalScale: {x: 0.55, y: 0.55, z: 0.55}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -154,7 +154,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6ab2b7f4617c9894b90d4fd96f68f568, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Bullet
-  lifetime: 2
+  lifetime: 7
 --- !u!114 &1047546355760000473
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -164,10 +164,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 556157771925487665}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7041f4bade150a94abd740fcd72fb963, type: 3}
+  m_Script: {fileID: 11500000, guid: 446b44ec3f99f2c3e0aa53cb494d9044, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VoxelArrow
-  model: ArrowNemesis
-  length: 1
+  m_EditorClassIdentifier: Assembly-CSharp::SpitBall
+  model: BossBall
+  size: 0.75
+  tumble: 300
   glow: {r: 0.69, g: 0.3, b: 1, a: 1}
-  glowIntensity: 1
+  glowIntensity: 0.7

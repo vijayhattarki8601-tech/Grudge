@@ -12,7 +12,7 @@ public static class EnemyBody
     // Returns an empty object standing on the floor, with the model inside it.
     public static Transform Build(Transform enemy, string model, float height, Dictionary<string, Transform> parts = null)
     {
-        foreach (MeshRenderer r in enemy.GetComponents<MeshRenderer>()) r.enabled = false;   // the old capsule
+        foreach (MeshRenderer r in enemy.GetComponentsInChildren<MeshRenderer>()) r.enabled = false;   // the old capsule
 
         var holder = new GameObject("Body_" + model).transform;
         holder.SetParent(enemy, false);

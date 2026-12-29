@@ -105,7 +105,6 @@ GameObject:
   - component: {fileID: 667102182231541089}
   - component: {fileID: 749763545093380275}
   - component: {fileID: 293257148257256007}
-  - component: {fileID: 641069726159484345}
   m_Layer: 0
   m_Name: TestBoss1
   m_TagString: Untagged
@@ -242,10 +241,10 @@ MonoBehaviour:
   dangerZonePrefab: {fileID: 1984069687032978763, guid: b4792c4d5ce2ae741993ab9e4d98413c, type: 3}
   moveSpeed: 2
   fireInterval: 2
-  telegraphTime: 0.6
+  telegraphTime: 0.9
   burstCount: 1
   burstGap: 0.12
-  bulletSpeed: 13
+  bulletSpeed: 6
   bulletDamage: 10
   contactDamage: 20
   showPredictionGhost: 1
@@ -271,16 +270,23 @@ MonoBehaviour:
   chargeWindup: 0.6
   chargeSpeed: 18
   chargeDuration: 0.45
-  fanArrows: 5
-  fanAngle: 50
-  secondFanDelay: 0.35
-  secondFanArrows: 3
-  enragedExtraArrows: 2
-  ringArrows: 14
-  arrowHeight: 1
-  blinkEvery: 3
-  blinkWarning: 0.6
-  blinkMinDistance: 6
+  fanBalls: 3
+  fanSpacing: 20
+  enragedExtraBalls: 2
+  ringBalls: 10
+  ballHeight: 1
+  rollEvery: 3
+  closerRollEvery: 2
+  crouchTime: 0.8
+  aimLockTime: 0.25
+  rollSpeed: 12
+  rollTime: 0.9
+  landingTime: 0.6
+  hopHeight: 0.5
+  restTime: 1
+  bodyHeight: 3.2
+  tuckedSize: 2.2
+  warningGlow: {r: 1, g: 0.12, b: 0.08, a: 1}
 --- !u!114 &293257148257256007
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -295,31 +301,3 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HitFlash
   flashColor: {r: 1, g: 1, b: 1, a: 1}
   flashTime: 0.06
---- !u!114 &641069726159484345
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 753020619197378187}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1d400160b2a0eb4458c89f176519c5cb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VoxelSkin
-  model: TestBoss1
-  height: 3.2
-  groundY: 0
-  hidePrimitives: 1
-  style: 1
-  turnSpeed: 900
-  strideDegrees: 35
-  stepsPerMetre: 1.1
-  bobHeight: 0.04
-  maxLegTwist: 70
-  aimHold: 0.45
-  attackTime: 0.28
-  archerStance: 50
-  handArrowModel: ArrowNemesis
-  fullCycleMinInterval: 0.3
-  quiverEveryNShots: 4

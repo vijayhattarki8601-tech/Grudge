@@ -1,51 +1,178 @@
 using System.Collections;
 using UnityEngine;
 
-// GRUDGE - Arena 2's Nemesis (placeholder name "Test Boss 1"): a hooded archer.
-// It reads the player exactly like the first Nemesis (same traits, learned from your habits),
-// but attacks with arrows instead of the gada:
-//  - Every attack:     a fan of arrows at where the model thinks you'll BE, then a second fan at its
-//                      second guess, which covers "I'll dodge the other way".
-//  - Every 3rd attack: it blinks to another spot. A violet ring shows where it will appear.
-//  - Closer:           the charge ends in a ring of arrows in all directions.
-//  - Dash Punisher:    one fast arrow at the spot where your dash lands.
-//  - Corner Flusher:   bombs, same as the first Nemesis.
+// GRUDGE - Arena 2's Nemesis (placeholder name "Test Boss 1"): the master of the Bomber and the Roller.
+// It reads the player exactly like the first Nemesis (same traits, learned from your habits), but:
+//  - Every attack:     puffs up its cheeks, then spits a fan of slow round bombs at where the model thinks you'll BE.
+//  - Every 3rd attack: crouches and glows red, then rolls at you. After the roll it rests: the moment to hit back.
+//  - Closer:           rolls after every 2nd attack, and lands with a ring of bombs in all directions.
+//  - Dash Punisher:    one faster bomb at the spot where your dash lands.
+//  - Corner Flusher:   bombs from above, same as the first Nemesis.
 public class TestBoss1 : Nemesis
 {
-    [Header("Arrow volleys")]
-    public int fanArrows = 5;
-    [Tooltip("Width of the whole fan (degrees).")]
-    public float fanAngle = 50f;
-    [Tooltip("Seconds between the first and the second fan.")]
-    public float secondFanDelay = 0.35f;
-    [Tooltip("Arrows in the second fan (first guess wrong? this one covers the second guess). 0 = no second fan.")]
-    public int secondFanArrows = 3;
-    [Tooltip("Extra arrows per fan below half HP.")]
-    public int enragedExtraArrows = 2;
-    public int ringArrows = 14;
-    [Tooltip("Height the arrows fly at. The player is about 2 m tall.")]
-    public float arrowHeight = 1f;
+    enum Move { Fight, Crouch, Roll, Rest }
 
-    [Header("Blink")]
-    [Tooltip("Blinks after every Nth attack. 0 = never.")]
-    public int blinkEvery = 3;
-    [Tooltip("Seconds the violet ring shows before it appears there.")]
-    public float blinkWarning = 0.6f;
-    [Tooltip("Never appears closer to the player than this (m).")]
-    public float blinkMinDistance = 6f;
+    [Header("Spitting bombs (their speed is Bullet Speed, the cheek puff is Telegraph Time)")]
+    public int fanBalls = 3;
+    [Tooltip("Degrees between two bombs in the fan. Bigger = more room to dodge between them.")]
+    public float fanSpacing = 20f;
+    [Tooltip("Extra bombs in the fan below half HP.")]
+    public int enragedExtraBalls = 2;
+    [Tooltip("Bombs in the ring when the Closer lands.")]
+    public int ringBalls = 10;
+    [Tooltip("Height the bombs fly at. The player is about 2 m tall.")]
+    public float ballHeight = 1f;
 
+    [Header("Roll (touching it does Contact Damage)")]
+    [Tooltip("Rolls after every Nth attack. 0 = never.")]
+    public int rollEvery = 3;
+    [Tooltip("The same, if it learned Closer.")]
+    public int closerRollEvery = 2;
+    [Tooltip("Seconds it crouches and glows red first: the warning.")]
+    public float crouchTime = 0.8f;
+    [Tooltip("The last part of the crouch, when its direction is locked.")]
+    public float aimLockTime = 0.25f;
+    public float rollSpeed = 12f;
+    [Tooltip("Roll Speed x Roll Time = how far it goes, landing included.")]
+    public float rollTime = 0.9f;
+    public float landingTime = 0.6f;
+    public float hopHeight = 0.5f;
+    [Tooltip("Seconds it stands still after a roll: the player's chance.")]
+    public float restTime = 1f;
+
+    [Header("Look")]
+    public float bodyHeight = 3.2f;
+    [Tooltip("How big the rolling body is, in metres.")]
+    public float tuckedSize = 2.2f;
+    public Color warningGlow = new Color(1f, 0.12f, 0.08f);
+
+    static readonly Vector2 TuckedCentre = new Vector2(0.233f, 0.197f);     // measured on the TestBoss1 model
+    const float SnapTime = 0.3f;          // the head stays forward this long after a spit
+    const float RollAfterSpit = 0.35f;    // seconds between the spit and the crouch
+
+    RollingBody body;
+    RollMove roll;
+    Transform jaw, cheekL, cheekR, lipBall;
+    Move move;
     bool planned;
     int attacks;
-    GameObject blinkRing;
+    float timer, rollAt, puffStart, puffTime, sinceSpit = 99f, lastDamagedTime = -9f, puff, snap, tired;
+    Vector3 rollDir, normalScale;
+
     protected override bool HasPlannedAttack => planned;
+    protected override bool UsesCharge => false;                                   // it rolls instead
+    protected override bool IsCharging => base.IsCharging || move != Move.Fight || rollAt > 0f;
 
     bool Enraged => Health.HP < Health.maxHP * 0.5f;
 
-    // Bow drawn: lock the direction it faces, so the player can see the shot coming.
+    protected override void Awake()
+    {
+        base.Awake();
+        normalScale = transform.localScale;
+        body = new RollingBody(transform, "TestBoss1", bodyHeight, tuckedSize, TuckedCentre);
+        body.Parts.TryGetValue("jaw", out jaw);
+        body.Parts.TryGetValue("cheekL", out cheekL);
+        body.Parts.TryGetValue("cheekR", out cheekR);
+        body.Parts.TryGetValue("lipBall", out lipBall);
+        health.OnDamaged += _ => lastDamagedTime = Time.time;
+        Animate(0f);
+    }
+
+    protected override void Update()
+    {
+        if (!CanAct) return;
+        float dt = Time.deltaTime, shake = 0f;
+        timer -= dt;
+        sinceSpit += dt;
+
+        switch (move)
+        {
+            case Move.Fight:
+                base.Update();
+                if (rollAt > 0f && Time.time >= rollAt) Enter(Move.Crouch);
+                break;
+
+            case Move.Crouch:
+                if (timer > aimLockTime) AimRoll();
+                Turn(rollDir, 540f * dt);
+                shake = Mathf.Sin(timer * 60f) * 3f;
+                float pulse = 0.6f + 0.4f * Mathf.Sin(timer * 26f);
+                if (Time.time - lastDamagedTime > 0.07f) EnemyBody.Glow(body.Renderers, warningGlow * pulse);   // let the white hit flash show
+                TryContact(FlatDirTo(player.position).magnitude);
+                if (timer <= 0f) Enter(Move.Roll);
+                break;
+
+            case Move.Roll:
+                transform.position += roll.Step(dt);
+                ClampToArena();
+                TryContact(FlatDirTo(player.position).magnitude);
+                if (roll.Done) Enter(Move.Rest);
+                break;
+
+            case Move.Rest:
+                Turn(FlatDirTo(player.position), 180f * dt);
+                TryContact(FlatDirTo(player.position).magnitude);
+                if (timer <= 0f) Enter(Move.Fight);
+                break;
+        }
+        Animate(dt, shake);
+    }
+
+    void Enter(Move next)
+    {
+        if (move == Move.Crouch) EnemyBody.ClearGlow(body.Renderers);
+        move = next;
+        switch (next)
+        {
+            case Move.Crouch:
+                rollAt = 0f;
+                CancelPendingSlam();
+                transform.localScale = normalScale;     // in case it was already swelling for the next spit
+                timer = crouchTime;
+                AimRoll();
+                break;
+            case Move.Roll:
+                Turn(rollDir, 360f);
+                roll = new RollMove(transform.position, rollDir, rollSpeed, rollTime, landingTime, tuckedSize, boundX, boundZ);
+                if (GrudgeAudio.I != null) GrudgeAudio.I.Play("sfx_dash", 0.9f, 0.05f, 0.6f);
+                break;
+            case Move.Rest:
+                roll = null;
+                timer = restTime;
+                CameraShake.Add(0.3f);
+                if (Has(NemesisTrait.Closer)) RingSlam(Enraged);
+                break;
+        }
+    }
+
+    // It rolls at where the model thinks you'll be when it gets there.
+    void AimRoll()
+    {
+        Vector3 d = FlatDirTo(Guess(rollSpeed));
+        rollDir = d.sqrMagnitude > 0.01f ? d.normalized : transform.forward;
+    }
+
+    void Turn(Vector3 d, float maxDegrees)
+    {
+        if (d.sqrMagnitude > 0.01f)
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(d), maxDegrees);
+    }
+
+    // Where the player will be when something at this speed gets there.
+    Vector3 Guess(float speed)
+    {
+        PlayProfile p = PlayProfile.I;
+        return p == null ? player.position : p.PredictPosition(FlatDirTo(player.position).magnitude / Mathf.Max(1f, speed));
+    }
+
+    // ---------------- Spitting
+    // Cheeks filling up: lock the direction it faces, so the player can see the shot coming.
     protected override void PlanSlam(float secondsToSlam, bool enraged)
     {
         planned = true;
-        Vector3 d = FlatDirTo(Guess(false));
+        puffStart = Time.time;
+        puffTime = Mathf.Max(0.05f, secondsToSlam);
+        Vector3 d = FlatDirTo(Guess(bulletSpeed));
         slamFacing = d.sqrMagnitude > 0.01f ? d.normalized : transform.forward;
     }
 
@@ -53,66 +180,44 @@ public class TestBoss1 : Nemesis
 
     protected override void Slam()
     {
+        Vector3 facing = slamFacing.sqrMagnitude > 0.01f ? slamFacing : transform.forward;
         planned = false;
         slamFacing = Vector3.zero;
         lastSlamTime = Time.time;
         attacks++;
-        PlayAttackAnim();
-        Fan(Guess(false), fanArrows + (Enraged ? enragedExtraArrows : 0));
-        if (secondFanArrows > 0) StartCoroutine(SecondFan());
-        if (blinkEvery > 0 && attacks % blinkEvery == 0) StartCoroutine(Blink());
+
+        int n = Mathf.Max(1, fanBalls + (Enraged ? enragedExtraBalls : 0));
+        for (int i = 0; i < n; i++)
+            Spit(Quaternion.Euler(0f, (i - (n - 1) * 0.5f) * fanSpacing, 0f) * facing, bulletSpeed);
+
+        int every = Has(NemesisTrait.Closer) ? closerRollEvery : rollEvery;
+        if (every > 0 && attacks % every == 0) rollAt = Time.time + RollAfterSpit;
     }
 
-    IEnumerator SecondFan()
+    void Spit(Vector3 dir, float speed)
     {
-        yield return new WaitForSeconds(secondFanDelay);
-        if (!CanAct) yield break;
-        PlayAttackAnim();
-        Fan(Guess(true), secondFanArrows + (Enraged ? enragedExtraArrows : 0));
-    }
-
-    // Where the player will be when an arrow gets there.
-    Vector3 Guess(bool second)
-    {
-        PlayProfile p = PlayProfile.I;
-        if (p == null) return player.position;
-        float travel = FlatDirTo(player.position).magnitude / Mathf.Max(1f, bulletSpeed);
-        return second ? p.PredictPositionAlt(travel) : p.PredictPosition(travel);
-    }
-
-    void Fan(Vector3 target, int arrows)
-    {
-        Vector3 d = FlatDirTo(target);
-        if (d.sqrMagnitude < 0.01f) d = transform.forward;
-        for (int i = 0; i < arrows; i++)
-        {
-            float a = arrows == 1 ? 0f : Mathf.Lerp(-fanAngle * 0.5f, fanAngle * 0.5f, i / (float)(arrows - 1));
-            Shoot(Quaternion.Euler(0f, a, 0f) * d, bulletSpeed);
-        }
-    }
-
-    void Shoot(Vector3 dir, float speed)
-    {
+        sinceSpit = 0f;
         if (bulletPrefab == null) return;
         dir.y = 0f;
         dir.Normalize();
         Vector3 from = transform.position + dir * 1.2f;
-        from.y = arrowHeight;
-        Instantiate(bulletPrefab, from, Quaternion.LookRotation(dir)).Init(speed, bulletDamage, false);
+        from.y = ballHeight;
+        Bullet b = Instantiate(bulletPrefab, from, Quaternion.LookRotation(dir));
+        if (lipBall && b.TryGetComponent(out SpitBall look)) look.StartAbove(lipBall.position.y - ballHeight);
+        b.Init(speed, bulletDamage, false);
     }
 
-    // Closer: the charge ends here
+    // Closer: a ring of bombs when the roll ends
     protected override void RingSlam(bool enraged)
     {
         lastSlamTime = Time.time;
-        PlayAttackAnim();
-        int n = Mathf.Max(4, ringArrows);
+        int n = Mathf.Max(4, ringBalls);
         float offset = Random.Range(0f, 360f / n);
         for (int i = 0; i < n; i++)
-            Shoot(Quaternion.Euler(0f, offset + i * 360f / n, 0f) * Vector3.forward, bulletSpeed * 0.8f);
+            Spit(Quaternion.Euler(0f, offset + i * 360f / n, 0f) * Vector3.forward, bulletSpeed * 0.8f);
     }
 
-    // Dash Punisher: timed so the arrow arrives just after the dash ends
+    // Dash Punisher: one faster bomb at the spot where the dash lands
     protected override IEnumerator Punish(Vector3 dir)
     {
         Vector3 landing = player.position + dir * pc.dashSpeed * pc.dashDuration;
@@ -125,42 +230,31 @@ public class TestBoss1 : Nemesis
         if (!CanAct || TooCloseToSlam()) yield break;
         Vector3 d = FlatDirTo(landing);
         if (d.sqrMagnitude < 0.01f) yield break;
-        PlayAttackAnim();
-        Shoot(d, speed);
+        Spit(d, speed);
     }
 
-    IEnumerator Blink()
+    // ---------------- Animation
+    void Animate(float dt, float shake = 0f)
     {
-        yield return new WaitForSeconds(secondFanDelay + 0.1f);
-        if (!CanAct) yield break;
+        // Three poses, blended: cheeks full (head back), just spat (head thrown forward), resting (bent over)
+        float full = planned ? Mathf.SmoothStep(0f, 1f, (Time.time - puffStart) / puffTime) : 0f;
+        puff = planned ? full : Mathf.MoveTowards(puff, 0f, dt / 0.08f);
+        snap = Mathf.MoveTowards(snap, sinceSpit < SnapTime ? 1f : 0f, dt / (sinceSpit < SnapTime ? 0.06f : 0.25f));
+        tired = Mathf.MoveTowards(tired, move == Move.Rest ? 1f : 0f, dt / 0.2f);
+        float breath = Mathf.Sin(Time.time * 7f) * 4f * tired;
 
-        Vector3 spot = transform.position;
-        for (int tries = 0; tries < 30; tries++)
-        {
-            var p = new Vector3(Random.Range(-12f, 12f), transform.position.y, Random.Range(-7f, 7f));
-            if (FlatDistance(p, player.position) < blinkMinDistance || FlatDistance(p, transform.position) < 5f) continue;
-            spot = p;
-            break;
-        }
-        if (spot == transform.position) yield break;
+        body.torso = 6f - 16f * puff + 18f * snap + 32f * tired + breath;
+        body.head = -4f - 24f * puff + 12f * snap + 10f * tired - breath;
+        body.arms = -12f + 45f * puff + 20f * snap - 30f * tired;
+        body.forearms = -45f - 15f * puff + 15f * tired;
+        body.knees = 45f * tired + 20f * puff;
 
-        blinkRing = SpawnRing.Create("BlinkRing", new Vector3(spot.x, 0.03f, spot.z), 1.1f, 0.8f, 0.05f,
-            new Color32(0xB0, 0x4D, 0xFF, 0xFF), new Color32(0xE0, 0x70, 0xFF, 0xFF));
-        yield return new WaitForSeconds(blinkWarning);
-        Destroy(blinkRing);
-        // Stay put if it is charging, or if the player walked onto the ring
-        if (CanAct && !IsCharging && FlatDistance(spot, player.position) > 2.5f) transform.position = spot;
-    }
+        float cheeks = Mathf.Lerp(0.3f, 1.35f, puff);
+        if (cheekL) cheekL.localScale = Vector3.one * cheeks;
+        if (cheekR) cheekR.localScale = Vector3.one * cheeks;
+        if (jaw) jaw.localRotation = Quaternion.Euler(8f * puff + 34f * snap, 0f, 0f);
+        if (lipBall) lipBall.localScale = Vector3.one * 0.8f * Mathf.Clamp01(puff * 1.6f - 0.6f);     // the bomb shows between its lips
 
-    static float FlatDistance(Vector3 a, Vector3 b)
-    {
-        a.y = b.y = 0f;
-        return Vector3.Distance(a, b);
-    }
-
-    protected override void OnDestroy()
-    {
-        base.OnDestroy();
-        if (blinkRing != null) Destroy(blinkRing);
+        body.Animate(dt, move == Move.Crouch ? 0.5f : 0f, roll, hopHeight, shake);
     }
 }

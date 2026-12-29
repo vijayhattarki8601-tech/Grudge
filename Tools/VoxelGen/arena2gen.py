@@ -21,8 +21,8 @@ import random
 import sys
 
 import voxelgen as g
-from voxelgen import (Model, box, put, sphere, humanoid, add_bow, VIOLET, VIOLET_D, MAGENTA, RED, RED_D,
-                      ORANGE, ORANGE_D, STEEL, STEEL_D, HAIR, WOOD_D)
+from voxelgen import (Model, box, put, sphere, humanoid, VIOLET, VIOLET_D, MAGENTA, RED, RED_D,
+                      ORANGE, ORANGE_D, STEEL, STEEL_D, HAIR, WOOD_D, SKIN)
 
 # Colours only Arena 2 uses. They are added AFTER the shared palette, so the older models keep their numbers.
 FIRST = len(g.PALETTE)
@@ -234,12 +234,7 @@ def jungle_roller():
         box(hv, -1, 1, t - 1, t + 1, -4, -2, HAIR)                  # knot at the back
     m = humanoid("JungleRoller", 0.095, {"hips": RED_D, "chest": RED}, RED, RED_D, RED_D, head_extra=head)
     w, lh, tt = m.meta["w"], m.meta["leg_h"], m.meta["torso_top"]
-    for side, x0 in (("L", -w), ("R", 1)):
-        thigh = m.part("leg" + side)
-        shin = m.part("shin" + side, "leg" + side, (x0 + (w - 1) / 2.0, 3, 0))
-        for k in [k for k in thigh if k[1] < 3]:
-            shin[k] = thigh.pop(k)
-        box(shin, x0, x0 + w - 1, 2, 4, 1, 2, RED)                  # knee pad
+    split_knees(m, 3, RED)
     tv = m.part("torso")
     for x in range(-4, 4):                                          # shield: round, red, with a dark rim
         for y in range(-4, 4):
@@ -277,37 +272,86 @@ def fire_puddle():
 
 
 # ---------------------------------------------------------------- Test Boss 1 (violet, Nemesis only)
+def split_knees(m, y, pad):
+    """Cuts the legs at the knee (voxel row y), so the body can crouch and tuck into a ball."""
+    for side in ("L", "R"):
+        leg = m.parts["leg" + side]
+        shin = m.part("shin" + side, "leg" + side, (leg["pivot"][0], y, 0))
+        xs = [k[0] for k in leg["vox"]]
+        for k in [k for k in leg["vox"] if k[1] < y]:
+            shin[k] = leg["vox"].pop(k)
+        box(shin, min(xs), max(xs) + 1, y - 1, y + 1, 1, 2, pad)
+
+
 def test_boss_1():
-    """A tall hooded archer: horns, cloak and a huge bow, so it can't be mistaken for the mace boss."""
-    def head(hv, t):
-        box(hv, -3, 3, t - 3, t + 1, -3, -1, CLOAK)       # hood
-        box(hv, -3, 3, t, t + 1, -3, 2, CLOAK)
-        box(hv, -3, -2, t - 3, t + 1, -3, 1, CLOAK)
-        box(hv, 2, 3, t - 3, t + 1, -3, 1, CLOAK)
-        for s, x in ((-1, -3), (1, 2)):                   # swept horns
-            put(hv, x, t + 1, 0, STEEL)
-            put(hv, x + s, t + 2, 0, STEEL)
-            put(hv, x + s, t + 3, 0, STEEL)
-            put(hv, x + 2 * s, t + 4, 0, MAGENTA)
-        put(hv, -1, t - 2, 2, MAGENTA)                    # glowing eyes
-        put(hv, 1, t - 2, 2, MAGENTA)
-    m = humanoid("TestBoss1", 0.13, {"hips": CLOAK, "chest": VIOLET_D}, VIOLET, CLOAK, MAGENTA, wide=1, head_extra=head)
+    """A big hooded man with horns, a round shield on his back, and cheeks that fill up before he spits a bomb.
+    TestBoss1.cs scales the cheeks and the bomb between his lips; at rest they are hidden inside the head."""
+    m = humanoid("TestBoss1", 0.13, {"hips": CLOAK, "chest": VIOLET_D}, VIOLET, CLOAK, MAGENTA, wide=1)
     w, lh, tt = m.meta["w"], m.meta["leg_h"], m.meta["torso_top"]
-    tv = m.part("torso")
-    for y in range(2, tt):                                # cloak, wider toward the ground
-        half = w + (1 if y < lh else 0)
-        box(tv, -half, half, y, y + 1, -4, -3, CLOAK if y % 4 else VIOLET_D)
-    box(tv, -w, w, tt - 1, tt, -3, -2, CLOAK)
-    add_bow(m, "foreL", -w - 3, lh + 2, VIOLET, MAGENTA, STEEL)
-    b = m.part("bow")
-    for dy in (-10, -9, 9, 10):                           # longer limbs than a normal bow
-        put(b, -w - 3, lh + 2 + dy, 0 if abs(dy) == 10 else 1, MAGENTA)
+    split_knees(m, 3, VIOLET)
+
+    hv = m.part("head")                                   # a bigger head than the others: the mouth is his weapon
+    hv.clear()
+    box(hv, -3, 3, tt, tt + 6, -3, 3, SKIN)
+    box(hv, -4, 4, tt + 5, tt + 7, -4, 3, CLOAK)          # hood
+    box(hv, -4, 4, tt, tt + 5, -4, -3, CLOAK)
+    for x in (-4, 3):
+        box(hv, x, x + 1, tt + 2, tt + 5, -4, 0, CLOAK)
+    box(hv, -3, 3, tt + 5, tt + 6, 3, 4, VIOLET_D)        # rim of the hood
+    for x in (-2, 1):                                     # glowing eyes
+        put(hv, x, tt + 3, 2, MAGENTA)
+        put(hv, x, tt + 4, 2, HAIR)
+    box(hv, -2, 2, tt, tt + 2, 1, 3, HAIR)                # open mouth
+    for s, x in ((-1, -4), (1, 3)):                       # swept horns
+        put(hv, x, tt + 7, -1, STEEL)
+        put(hv, x + s, tt + 8, -1, STEEL)
+        put(hv, x + 2 * s, tt + 9, -1, MAGENTA)
+    jv = m.part("jaw", "head", (0, tt + 1, 0))
+    box(jv, -2, 2, tt - 1, tt, 0, 4, HAIR)                # beard
+    for x in (-2, 1):
+        put(jv, x, tt, 3, TOOTH)
+    for side, x in (("L", -3), ("R", 3)):
+        cv = m.part("cheek" + side, "head", (x, tt + 1.5, 1.5))
+        for dx in range(-2, 2):
+            for y in range(-1, 4):
+                for z in range(-1, 4):
+                    if (dx + 0.5) ** 2 + (y - 1) ** 2 + (z - 1) ** 2 <= 5:
+                        put(cv, x + dx, tt + y, z, MAGENTA)
+    boss_ball_voxels(m.part("lipBall", "head", (0.5, tt + 1.5, 4.5)), 0, tt + 1, 4, 2.3)
+
+    tv = m.part("torso")                                  # round shield, bigger than the Roller's
+    for x in range(-6, 6):
+        for y in range(-6, 6):
+            d = math.hypot(x + 0.5, y + 0.5)
+            if d < 6:
+                put(tv, x, lh + 4 + y, -3, CLOAK if d > 5 else VIOLET)
+            if d < 4.6:
+                put(tv, x, lh + 4 + y, -4, MAGENTA if d < 1.6 or 3 < d < 3.9 else VIOLET_D)
+    for side, x in (("armL", -w - 3), ("armR", w)):       # heavy shoulders
+        box(m.part(side), x, x + 3, tt - 2, tt + 1, -2, 2, VIOLET)
+    return m
+
+
+def boss_ball_voxels(v, cx, cy, cz, r):
+    n = int(math.ceil(r))
+    for x in range(-n, n + 1):
+        for y in range(-n, n + 1):
+            for z in range(-n, n + 1):
+                if x * x + y * y + z * z <= r * r:
+                    band = abs(x) + abs(y) + abs(z) >= r * 1.62 and (x + y + z) % 2 == 0
+                    put(v, cx + x, cy + y, cz + z, MAGENTA if band else VIOLET)
+
+
+def boss_ball():
+    """The round bomb Test Boss 1 spits."""
+    m = Model("BossBall", 0.1, 7)
+    boss_ball_voxels(m.part("ball"), 0, 0, 0, 3.3)
     return m
 
 
 MODELS = [ruin_wall, lambda: ruin_wall("RuinWallB", 8, 6), lambda: ruin_wall("RuinWallLow", 5, 3), ruin_tower,
           jungle_tree, lambda: jungle_tree("JungleTreeB", 8), river_rock, lily_pads, reeds, jungle_bomber, jungle_roller,
-          clay_bomb, fire_puddle, test_boss_1]
+          clay_bomb, fire_puddle, test_boss_1, boss_ball]
 
 
 # ---------------------------------------------------------------- textures
