@@ -5,7 +5,7 @@ using UnityEngine;
 // It reads the player exactly like the first Nemesis (same traits, learned from your habits), but:
 //  - Every attack:     puffs up its cheeks, then spits a fan of slow round bombs at where the model thinks you'll BE.
 //  - Every 3rd attack: crouches and glows red, then rolls at you. After the roll it rests: the moment to hit back.
-//  - Closer:           rolls after every 2nd attack, and lands with a ring of bombs in all directions.
+//  - Closer:           rolls after every 2nd attack, and after the rest it spits a ring of bombs in all directions.
 //  - Dash Punisher:    one faster bomb at the spot where your dash lands.
 //  - Corner Flusher:   bombs from above, same as the first Nemesis.
 public class TestBoss1 : Nemesis
@@ -18,7 +18,7 @@ public class TestBoss1 : Nemesis
     public float fanSpacing = 20f;
     [Tooltip("Extra bombs in the fan below half HP.")]
     public int enragedExtraBalls = 2;
-    [Tooltip("Bombs in the ring when the Closer lands.")]
+    [Tooltip("Closer: bombs in the ring it spits when the rest after a roll is over.")]
     public int ringBalls = 10;
     [Tooltip("Height the bombs fly at. The player is about 2 m tall.")]
     public float ballHeight = 1f;
@@ -37,7 +37,7 @@ public class TestBoss1 : Nemesis
     public float rollTime = 0.9f;
     public float landingTime = 0.6f;
     public float hopHeight = 0.5f;
-    [Tooltip("Seconds it stands still after a roll: the player's chance.")]
+    [Tooltip("Seconds it rests after a roll. It never spits before this is over: the player's chance.")]
     public float restTime = 1f;
 
     [Header("Look")]
@@ -48,6 +48,7 @@ public class TestBoss1 : Nemesis
 
     static readonly Vector2 TuckedCentre = new Vector2(0.233f, 0.197f);     // measured on the TestBoss1 model
     const float SnapTime = 0.3f;          // the head stays forward this long after a spit
+    const float RingPuffTime = 0.45f;     // the cheek puff at the end of the rest, before the ring
     const float RollAfterSpit = 0.35f;    // seconds between the spit and the crouch
 
     RollingBody body;
@@ -112,6 +113,7 @@ public class TestBoss1 : Nemesis
             case Move.Rest:
                 Turn(FlatDirTo(player.position), 180f * dt);
                 TryContact(FlatDirTo(player.position).magnitude);
+                if (Has(NemesisTrait.Closer) && !planned && timer <= RingPuffTime) StartPuff(timer);
                 if (timer <= 0f) Enter(Move.Fight);
                 break;
         }
@@ -140,6 +142,8 @@ public class TestBoss1 : Nemesis
                 roll = null;
                 timer = restTime;
                 CameraShake.Add(0.3f);
+                break;
+            case Move.Fight:
                 if (Has(NemesisTrait.Closer)) RingSlam(Enraged);
                 break;
         }
@@ -169,11 +173,16 @@ public class TestBoss1 : Nemesis
     // Cheeks filling up: lock the direction it faces, so the player can see the shot coming.
     protected override void PlanSlam(float secondsToSlam, bool enraged)
     {
-        planned = true;
-        puffStart = Time.time;
-        puffTime = Mathf.Max(0.05f, secondsToSlam);
+        StartPuff(secondsToSlam);
         Vector3 d = FlatDirTo(Guess(bulletSpeed));
         slamFacing = d.sqrMagnitude > 0.01f ? d.normalized : transform.forward;
+    }
+
+    void StartPuff(float seconds)
+    {
+        planned = true;
+        puffStart = Time.time;
+        puffTime = Mathf.Max(0.05f, seconds);
     }
 
     protected override void CancelPendingSlam() { planned = false; }
@@ -207,9 +216,10 @@ public class TestBoss1 : Nemesis
         b.Init(speed, bulletDamage, false);
     }
 
-    // Closer: a ring of bombs when the roll ends
+    // Closer: a ring of bombs once it has rested after a roll
     protected override void RingSlam(bool enraged)
     {
+        planned = false;
         lastSlamTime = Time.time;
         int n = Mathf.Max(4, ringBalls);
         float offset = Random.Range(0f, 360f / n);
@@ -240,7 +250,7 @@ public class TestBoss1 : Nemesis
         float full = planned ? Mathf.SmoothStep(0f, 1f, (Time.time - puffStart) / puffTime) : 0f;
         puff = planned ? full : Mathf.MoveTowards(puff, 0f, dt / 0.08f);
         snap = Mathf.MoveTowards(snap, sinceSpit < SnapTime ? 1f : 0f, dt / (sinceSpit < SnapTime ? 0.06f : 0.25f));
-        tired = Mathf.MoveTowards(tired, move == Move.Rest ? 1f : 0f, dt / 0.2f);
+        tired = Mathf.MoveTowards(tired, move == Move.Rest && !planned ? 1f : 0f, dt / 0.2f);
         float breath = Mathf.Sin(Time.time * 7f) * 4f * tired;
 
         body.torso = 6f - 16f * puff + 18f * snap + 32f * tired + breath;
