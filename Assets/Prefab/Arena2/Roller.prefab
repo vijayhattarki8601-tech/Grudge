@@ -153,13 +153,14 @@ MonoBehaviour:
   rollSpeed: 10
   rollTime: 0.7
   hopTime: 0.45
-  hopHeight: 0.7
+  hopHeight: 0.35
   rollDamage: 10
   contactDamage: 10
   contactRange: 1.1
   contactCooldown: 0.8
   bodyHeight: 1.7
-  tuckedSize: 1.1
+  tuckedSize: 1.2
+  turnSpeed: 480
   warningGlow: {r: 1, g: 0.12, b: 0.08, a: 1}
 --- !u!114 &186187223157750310
 MonoBehaviour:

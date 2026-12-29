@@ -5,7 +5,9 @@ using UnityEngine;
 //  1. Creep:   walks slowly toward the player for 1 to 2 seconds (random, so a group doesn't roll together).
 //  2. Warning: stops, crouches, glows red and shakes.
 //  3. Roll:    tucks in and rolls fast in a straight line at where the player was. He can't turn.
-//  4. Hop:     jumps out of the roll when he stops (or hits a wall), then creeps again. That is the moment to hit him.
+//  4. Hop:     flips back to his feet while he slows down, then creeps again. That is the moment to hit him.
+// The turn of the body always follows the distance travelled, and a roll is a whole number of turns, so he never
+// spins in one place.
 // Damage matches the Chaser: 10 for the roll (once per roll) and 10 for a touch.
 public class EnemyRoller : Enemy
 {
@@ -21,10 +23,11 @@ public class EnemyRoller : Enemy
     public float warningTime = 0.4f;
     [Tooltip("Metres per second. The player runs at 5.")]
     public float rollSpeed = 10f;
+    [Tooltip("Roll Speed x Roll Time = how far he goes, landing included.")]
     public float rollTime = 0.7f;
-    [Tooltip("The pause after a roll, while he jumps out of it.")]
+    [Tooltip("How long he takes to slow down and land on his feet.")]
     public float hopTime = 0.45f;
-    public float hopHeight = 0.7f;
+    public float hopHeight = 0.35f;
 
     [Header("Damage")]
     public int rollDamage = 10;
@@ -35,15 +38,20 @@ public class EnemyRoller : Enemy
     [Header("Look")]
     public float bodyHeight = 1.7f;
     [Tooltip("How big the rolling body is, in metres. Sets how fast it spins.")]
-    public float tuckedSize = 1.1f;
+    public float tuckedSize = 1.2f;
+    [Tooltip("How fast he turns toward the player while creeping (degrees per second).")]
+    public float turnSpeed = 480f;
     public Color warningGlow = new Color(1f, 0.12f, 0.08f);
 
     readonly Dictionary<string, Transform> parts = new Dictionary<string, Transform>();
-    Transform body, pivot, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR;
+    Transform body, pivot, model, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR;
     Renderer[] renderers;
     State state;
     float timer, nextHitTime, lastDamagedTime = -9f, walkPhase;
-    float tuck, spin, hop, standingCentre;     // tuck: 0 = standing, 1 = rolled up. spin: degrees of the somersault
+    float tuck, hop, walk, standingCentre;     // tuck: 0 = standing, 1 = rolled up
+    Vector3 modelHome;
+    float reach, speed, rollSeconds, travelled;     // this roll: metres in all, metres per second, seconds before the landing, metres so far
+    int turns;
     bool rollHit;
     Vector3 rollDir;
 
@@ -68,7 +76,12 @@ public class EnemyRoller : Enemy
         pivot = new GameObject("pivot").transform;
         pivot.SetParent(body, false);
         pivot.localPosition = new Vector3(0f, standingCentre, 0f);
-        if (torso) torso.parent.SetParent(pivot, true);
+        if (torso)
+        {
+            model = torso.parent;
+            model.SetParent(pivot, true);
+            modelHome = model.localPosition;
+        }
         health.OnDamaged += _ => lastDamagedTime = Time.time;
     }
 
@@ -76,7 +89,7 @@ public class EnemyRoller : Enemy
     {
         base.Start();
         Enter(State.Creep);
-        if (player != null) Face(FlatDirTo(player.position));
+        if (player != null) Face(FlatDirTo(player.position), 360f);
     }
 
     void Update()
@@ -91,13 +104,13 @@ public class EnemyRoller : Enemy
                 Vector3 dir = to.normalized + Separation(1.6f) * 1.2f;
                 dir.y = 0f;
                 if (dir.sqrMagnitude > 0.001f) transform.position += dir.normalized * creepSpeed * Time.deltaTime;
-                Face(to);
+                Face(to, turnSpeed * Time.deltaTime);
                 walkPhase += Time.deltaTime * 9f;
                 if (timer <= 0f) Enter(State.Warning);
                 break;
 
             case State.Warning:
-                Face(to);
+                Face(to, turnSpeed * Time.deltaTime);
                 float pulse = 0.55f + 0.45f * Mathf.Sin(timer * 40f);
                 if (Time.time - lastDamagedTime > 0.07f) EnemyBody.Glow(renderers, warningGlow * pulse);   // let the white hit flash show
                 body.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(timer * 70f) * 5f);
@@ -109,18 +122,17 @@ public class EnemyRoller : Enemy
                 break;
 
             case State.Roll:
-                Vector3 before = transform.position;
-                transform.position += rollDir * rollSpeed * Time.deltaTime;
-                Vector3 wanted = transform.position;
-                ClampToArena();
-                spin += (transform.position - before).magnitude / Mathf.Max(0.1f, tuckedSize * 0.5f) * Mathf.Rad2Deg;
-                bool hitWall = (wanted - transform.position).sqrMagnitude > 0.0001f;
-                if (timer <= 0f || hitWall) Enter(State.Hop);
-                break;
+                if (timer > 0f) { Travel(speed * (rollSeconds - timer)); break; }
+                float late = timer;
+                Enter(State.Hop);
+                timer += late;       // carry the rest of this frame over, so there is no hitch
+                goto case State.Hop;
 
             case State.Hop:
-                float t = 1f - Mathf.Clamp01(timer / Mathf.Max(0.05f, hopTime));
-                hop = 4f * hopHeight * t * (1f - t);
+                // Slows down evenly from full speed to a stop
+                float t = 1f - Mathf.Clamp01(timer / Landing), left = 1f - t;
+                Travel(speed * (rollSeconds + Landing / 3f * (1f - left * left * left)));
+                hop = 4f * hopHeight * t * left;
                 if (timer <= 0f) Enter(State.Creep);
                 break;
         }
@@ -128,6 +140,32 @@ public class EnemyRoller : Enemy
         ClampToArena();
         Animate();
         TryHit();
+    }
+
+    float Landing => Mathf.Max(0.05f, hopTime);
+
+    // Works out the whole roll before it starts: it ends at the wall at the latest, on his feet.
+    void PlanRoll()
+    {
+        reach = Mathf.Max(0.1f, Mathf.Min(rollSpeed * rollTime, DistanceToWall(rollDir)));
+        rollSeconds = Mathf.Max(0.2f, reach / Mathf.Max(0.1f, rollSpeed) - Landing / 3f);
+        speed = reach / (rollSeconds + Landing / 3f);
+        turns = Mathf.Max(1, Mathf.RoundToInt(reach / (Mathf.PI * Mathf.Max(0.1f, tuckedSize))));
+        travelled = 0f;
+    }
+
+    void Travel(float metres)
+    {
+        transform.position += rollDir * (metres - travelled);
+        travelled = metres;
+    }
+
+    float DistanceToWall(Vector3 dir)
+    {
+        Vector3 p = transform.position;
+        float x = Mathf.Abs(dir.x) < 0.001f ? 999f : ((dir.x > 0f ? boundX : -boundX) - p.x) / dir.x;
+        float z = Mathf.Abs(dir.z) < 0.001f ? 999f : ((dir.z > 0f ? boundZ : -boundZ) - p.z) / dir.z;
+        return Mathf.Max(0f, Mathf.Min(x, z));
     }
 
     void TryHit()
@@ -156,7 +194,7 @@ public class EnemyRoller : Enemy
             EnemyBody.ClearGlow(renderers);
             body.localRotation = Quaternion.identity;
         }
-        if (state == State.Hop) hop = spin = 0f;
+        if (state == State.Hop) hop = travelled = 0f;
 
         state = s;
         switch (s)
@@ -168,42 +206,49 @@ public class EnemyRoller : Enemy
                 timer = warningTime;
                 break;
             case State.Roll:
-                timer = rollTime;
+                PlanRoll();
+                timer = rollSeconds;
                 rollHit = false;
-                Face(rollDir);
-                spin = 0f;
+                Face(rollDir, 360f);
                 if (GrudgeAudio.I != null) GrudgeAudio.I.Play("sfx_dash", 0.6f, 0.05f, 0.8f);
                 break;
             case State.Hop:
-                timer = hopTime;
+                timer = Landing;
                 break;
         }
     }
 
     // ---------------- Animation
-    const float CentreHeight = 0.4f;      // the middle of the body, as a part of its height
-    const float TuckTime = 0.12f;         // seconds to go from standing to a ball
+    const float CentreHeight = 0.4f;                             // the middle of the standing body, as a part of its height
+    const float TuckedCentreHeight = 0.351f, TuckedCentreForward = 0.301f;     // the middle of the rolled-up body
+    const float TuckTime = 0.12f;                                // seconds to go from standing to a ball
 
     void Animate()
     {
-        float target = state == State.Roll ? 1f : state == State.Warning ? 0.5f : 0f;
-        tuck = Mathf.MoveTowards(tuck, target, Time.deltaTime / TuckTime);
-        if (state == State.Hop) spin = Mathf.MoveTowards(spin, Mathf.Ceil(spin / 360f) * 360f, 1000f * Time.deltaTime);   // land on his feet
+        if (state == State.Hop)
+            tuck = 1f - Mathf.SmoothStep(0f, 1f, (1f - Mathf.Clamp01(timer / Landing)) * 1.15f);       // unfolds during the landing
+        else
+            tuck = Mathf.MoveTowards(tuck, state == State.Roll ? 1f : state == State.Warning ? 0.5f : 0f, Time.deltaTime / TuckTime);
 
+        float spin = state == State.Roll || state == State.Hop ? 360f * turns * travelled / reach : 0f;
         pivot.localPosition = new Vector3(0f, Mathf.Lerp(standingCentre, tuckedSize * 0.5f, tuck) + hop, 0f);
         pivot.localRotation = Quaternion.Euler(spin, 0f, 0f);
 
+        // Rolled up, his middle is further forward. Move it onto the joint, or the roll wobbles and jerks.
+        if (model)
+            model.localPosition = modelHome - new Vector3(0f, bodyHeight * TuckedCentreHeight - standingCentre, bodyHeight * TuckedCentreForward) * (tuck * tuck);
+
         // Sneaking walk: knees bend as each leg comes forward
-        float walk = state == State.Creep ? 1f - tuck : 0f;
+        walk = Mathf.MoveTowards(walk, state == State.Creep ? 1f : 0f, Time.deltaTime / 0.15f);
         float swing = Mathf.Sin(walkPhase) * 28f * walk;
         float bendL = Mathf.Max(0f, Mathf.Cos(walkPhase)) * 35f * walk, bendR = Mathf.Max(0f, -Mathf.Cos(walkPhase)) * 35f * walk;
 
-        Bend(torso, 14f, 62f);
-        Bend(head, -8f, 45f);
+        Bend(torso, 14f, 75f);
+        Bend(head, -8f, 90f);
         Bend(legL, -swing, -132f);
         Bend(legR, swing, -132f);
-        Bend(shinL, bendL, 135f);
-        Bend(shinR, bendR, 135f);
+        Bend(shinL, bendL, 125f);
+        Bend(shinR, bendR, 125f);
         Bend(armL, -15f + swing, -70f);
         Bend(armR, -15f - swing, -70f);
         Bend(foreL, -55f, -50f);
@@ -215,8 +260,9 @@ public class EnemyRoller : Enemy
         if (part) part.localRotation = Quaternion.Euler(Mathf.Lerp(standing, tucked, tuck), 0f, 0f);
     }
 
-    void Face(Vector3 d)
+    void Face(Vector3 d, float maxDegrees)
     {
-        if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(d);
+        if (d.sqrMagnitude > 0.01f)
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(d), maxDegrees);
     }
 }
