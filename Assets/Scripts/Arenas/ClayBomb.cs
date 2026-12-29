@@ -1,8 +1,8 @@
 using UnityEngine;
 
-// GRUDGE - The bomb a Bomber spits. It flies in an arc and leaves a puddle where it lands. The blast itself
+// GRUDGE - The clay bomb a Bomber throws. It flies in an arc and leaves burning oil where it lands. The blast itself
 // is the DangerZone under it. It is its own object, so it still lands if the Bomber dies first.
-public class SporeBomb : MonoBehaviour
+public class ClayBomb : MonoBehaviour
 {
     Vector3 from, to;
     float duration, height, t;
@@ -12,7 +12,7 @@ public class SporeBomb : MonoBehaviour
     public static void Launch(Vector3 from, Vector3 to, float duration, float height,
                               float puddleTime, float puddleRadius, int puddleDamage)
     {
-        var b = new GameObject("SporeBomb").AddComponent<SporeBomb>();
+        var b = new GameObject("ClayBomb").AddComponent<ClayBomb>();
         b.from = from;
         b.to = to;
         b.duration = Mathf.Max(0.05f, duration);
@@ -21,7 +21,7 @@ public class SporeBomb : MonoBehaviour
         b.puddleRadius = puddleRadius;
         b.puddleDamage = puddleDamage;
         b.transform.position = from;
-        VoxelModel.Build("SporeBomb", b.transform);
+        VoxelModel.Build("ClayBomb", b.transform);
     }
 
     void Update()
@@ -29,7 +29,7 @@ public class SporeBomb : MonoBehaviour
         t += Time.deltaTime / duration;
         if (t >= 1f)
         {
-            if (puddleTime > 0f) SporePuddle.Create(to, puddleTime, puddleRadius, puddleDamage);
+            if (puddleTime > 0f) FirePuddle.Create(to, puddleTime, puddleRadius, puddleDamage);
             Destroy(gameObject);
             return;
         }

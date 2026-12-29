@@ -37,10 +37,9 @@ MonoBehaviour:
   sunColor: {r: 0.95, g: 1, b: 0.9, a: 1}
   sunIntensity: 1.9
   prewarmModels:
-  - RollerBeetle
-  - RollerBall
-  - BomberPlant
-  - SporeBomb
-  - SporePuddle
+  - JungleRoller
+  - JungleBomber
+  - ClayBomb
+  - FirePuddle
   - TestBoss1
   - ArrowNemesis

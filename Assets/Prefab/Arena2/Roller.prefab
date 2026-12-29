@@ -158,8 +158,8 @@ MonoBehaviour:
   contactDamage: 10
   contactRange: 1.1
   contactCooldown: 0.8
-  beetleHeight: 0.95
-  ballSize: 1.1
+  bodyHeight: 1.7
+  tuckedSize: 1.1
   warningGlow: {r: 1, g: 0.12, b: 0.08, a: 1}
 --- !u!114 &186187223157750310
 MonoBehaviour:

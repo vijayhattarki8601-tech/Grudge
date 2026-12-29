@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// GRUDGE - Puts a voxel model on an enemy that isn't a person (VoxelSkin does the people).
+// GRUDGE - Puts a voxel model on an enemy that moves its own parts (VoxelSkin animates the others).
 // The model is a child of the enemy, so HitFlash and IceShatter find it on their own.
-// The enemy script moves the parts itself.
 public static class EnemyBody
 {
     static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");

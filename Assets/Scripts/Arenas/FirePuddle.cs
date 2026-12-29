@@ -1,9 +1,9 @@
 using UnityEngine;
 
-// GRUDGE - What a Bomber's bomb leaves on the floor. Hurts once a second while the player stands in it.
+// GRUDGE - The burning oil a Bomber's bomb leaves on the floor. Hurts once a second while the player stands in it.
 // All puddles share one timer, so standing where two overlap doesn't hurt twice as much.
 // Opaque and shrinking instead of fading, which is safe in the web build.
-public class SporePuddle : MonoBehaviour
+public class FirePuddle : MonoBehaviour
 {
     const float ModelRadius = 1f;      // the model is 1 m in radius
     const float SplashTime = 0.15f, DryTime = 0.3f;
@@ -22,14 +22,14 @@ public class SporePuddle : MonoBehaviour
 
     public static void Create(Vector3 at, float seconds, float radius, int damagePerSecond)
     {
-        var p = new GameObject("SporePuddle").AddComponent<SporePuddle>();
+        var p = new GameObject("FirePuddle").AddComponent<FirePuddle>();
         p.life = Mathf.Max(SplashTime + DryTime, seconds);
         p.radius = radius;
         p.damage = damagePerSecond;
         p.transform.position = new Vector3(at.x, 0.01f, at.z);
         p.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
         p.SetSize(0.2f);
-        Transform model = VoxelModel.Build("SporePuddle", p.transform);
+        Transform model = VoxelModel.Build("FirePuddle", p.transform);
         if (model != null)
             foreach (Renderer r in model.GetComponentsInChildren<Renderer>())
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

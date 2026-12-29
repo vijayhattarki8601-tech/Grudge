@@ -148,7 +148,7 @@ MonoBehaviour:
   boundZ: 9.4
   dangerZonePrefab: {fileID: 1984069687032978763, guid: b4792c4d5ce2ae741993ab9e4d98413c, type: 3}
   throwInterval: 2.5
-  leanTime: 0.5
+  windUpTime: 0.5
   flightTime: 1.2
   arcHeight: 3.5
   bombDamage: 10
@@ -160,7 +160,7 @@ MonoBehaviour:
   contactDamage: 5
   contactRange: 1.2
   contactCooldown: 0.8
-  bodyHeight: 1.7
+  bodyHeight: 1.8
   turnSpeed: 240
   spawnSpacing: 6
 --- !u!114 &1126426944510384092

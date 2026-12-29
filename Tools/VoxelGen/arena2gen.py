@@ -22,7 +22,7 @@ import sys
 
 import voxelgen as g
 from voxelgen import (Model, box, put, sphere, humanoid, add_bow, VIOLET, VIOLET_D, MAGENTA, RED, RED_D,
-                      ORANGE, ORANGE_D, STEEL, STEEL_D, HAIR)
+                      ORANGE, ORANGE_D, STEEL, STEEL_D, HAIR, WOOD_D)
 
 # Colours only Arena 2 uses. They are added AFTER the shared palette, so the older models keep their numbers.
 FIRST = len(g.PALETTE)
@@ -33,12 +33,12 @@ g.PALETTE.extend([
     "#283029",  # ruin shadow
     "#4F6B3C",  # moss
     "#3A5230",  # moss dark
-    "#FFC53D",  # amber (teeth, eyes, sparks)
+    "#FFC53D",  # amber (jewels, sparks)
     "#B5801A",  # amber dark
     "#3A1A5C",  # boss cloak (Nemesis only)
-    "#4E8A3A",  # leaf (Bomber)
+    "#4E8A3A",  # leaf (on the enemies' belts)
     "#2F5F2A",  # leaf dark
-    "#FFE9B8",  # tooth
+    "#FFE9B8",  # bone
     "#7F9489",  # ruin stone, sunlit
     "#2F6136",  # tree leaves (outside the walls only)
     "#21472A",  # tree leaves dark
@@ -189,104 +189,81 @@ def reeds():
 
 
 # ---------------------------------------------------------------- enemies (warm colours)
-def bomber_plant():
-    """A rooted, wide-mouthed plant. The head leans back on its stem and the jaw opens to spit a bomb."""
-    m = Model("BomberPlant", 0.1, 16)
-    v = m.part("base")
-    for a in range(6):                                    # ring of leaves on the ground
-        ang = a * math.pi / 3 + 0.3
-        for t in range(1, 7):
-            x, z = round(math.cos(ang) * t), round(math.sin(ang) * t)
-            y = 1 if 2 <= t <= 4 else 0
-            box(v, x, x + 2, y, y + 1, z, z + 2, LEAF if t < 5 else LEAF_D)
-    sphere(v, 0, 0, 0, 2.3, LEAF_D)
-    for k in [k for k in v if k[1] < 0]:
-        del v[k]
-    st = m.part("stem", "base", (0.5, 1, 0.5))
-    box(st, 0, 2, 1, 6, 0, 2, LEAF_D)
-    hv, jv = m.part("head", "stem", (0.5, 6, 0.5)), m.part("jaw", "head", (0.5, 9, -2))
-    cy, r = 10, 5.3
-    for x in range(-6, 7):
-        for y in range(-5, 6):
-            for z in range(-6, 7):
-                d = math.sqrt(x * x + (y * 1.12) ** 2 + z * z)
-                if d > r:
-                    continue
-                front = z >= -1
-                if front and -2 <= y <= 0:                # the open mouth: dark inside
-                    if d < r - 1.6:
-                        put(hv if y >= -1 else jv, x, cy + y, z, HAIR)
-                    continue
-                c = ORANGE_D if abs(x) in (2, 5) else ORANGE    # pumpkin ribs
-                put(jv if front and y < 0 else hv, x, cy + y, z, c)
-    for x in (-4, -2, 0, 2, 4):                           # teeth: top row, and a bottom row in the gaps
-        put(hv, x, cy, 3 if abs(x) == 4 else 4, TOOTH)
-    for x in (-3, -1, 1, 3):
-        put(jv, x, cy - 2, 4, TOOTH)
-    for s in (-1, 1):                                     # slanted angry eyes
-        for i, y in ((1, 2), (2, 2), (2, 3), (3, 3)):
-            put(hv, s * i, cy + y, 4, HAIR)
-            hv.pop((s * i, cy + y, 5), None)
-    box(hv, 0, 1, cy + 5, cy + 7, 0, 1, LEAF_D)
-    box(hv, 1, 3, cy + 6, cy + 7, 0, 1, LEAF)
+def clay_pot(v, cx, cy, cz):
+    """A round clay pot with a dark neck and a lit fuse."""
+    sphere(v, cx, cy, cz, 2.3, ORANGE)
+    box(v, cx - 1, cx + 2, cy + 2, cy + 3, cz - 1, cz + 2, HAIR)     # neck
+    put(v, cx, cy + 3, cz, HAIR)
+    put(v, cx, cy + 4, cz, AMBER)
+
+
+def jungle_bomber():
+    """A big man in a turban with a sack of bombs on his back and one in his right hand."""
+    def head(hv, t):
+        box(hv, -3, 3, t - 1, t + 1, -3, 3, ORANGE)                 # turban, wrapped in two rows
+        box(hv, -3, 3, t, t + 1, -3, 3, ORANGE_D)
+        box(hv, -2, 2, t + 1, t + 2, -2, 2, ORANGE)
+        box(hv, -1, 1, t, t + 2, 3, 4, AMBER)                       # jewel
+        box(hv, -2, 2, t - 4, t - 2, 2, 3, HAIR)                    # big moustache and beard
+        put(hv, -3, t - 3, 2, HAIR)
+        put(hv, 2, t - 3, 2, HAIR)
+    m = humanoid("JungleBomber", 0.095, {"hips": ORANGE_D, "chest": ORANGE}, ORANGE_D, ORANGE_D, AMBER_D,
+                 wide=1, head_extra=head)
+    w, lh, tt = m.meta["w"], m.meta["leg_h"], m.meta["torso_top"]
+    tv = m.part("torso")
+    box(tv, -w + 1, w - 1, lh + 1, lh + 5, 2, 3, ORANGE)            # belly
+    box(tv, -w, w, lh + 2, lh + 3, -2, 3, LEAF_D)                   # green sash
+    for i in range(6):                                              # strap of the sack across the chest
+        put(tv, -w + 1 + i, lh + 2 + i, 3 if i < 3 else 2, WOOD_D)
+    box(tv, -3, 3, lh + 2, tt, -5, -2, WOOD_D)                      # sack, with two bombs looking out
+    box(tv, -2, 2, lh + 1, lh + 2, -5, -2, WOOD_D)
+    for x in (-2, 1):
+        sphere(tv, x, tt, -4, 1.5, ORANGE)
+        put(tv, x, tt + 2, -4, AMBER)
+    b = m.part("bomb", "foreR", (w + 1, lh + 1.5, 0))
+    clay_pot(b, w + 1, lh - 1, 0)
     return m
 
 
-def shell_colour(x, y, z):
-    """Red shell with a dark centre line and spots, shared by the beetle and its ball."""
-    if x == 0 or (x * x + (z % 5 - 2) ** 2 <= 5 and abs(x) in (2, 3) and z % 5 in (1, 2)):
-        return HAIR
-    return RED if (x + y + z) % 5 else RED_D
-
-
-def roller_beetle():
-    m = Model("RollerBeetle", 0.1, 8)
-    v = m.part("body", "", (0.5, 2, 0.5))
-    for x in range(-5, 6):
-        for y in range(0, 7):
-            for z in range(-6, 5):
-                if (x / 5.2) ** 2 + (y / 6.2) ** 2 + ((z + 1) / 5.6) ** 2 <= 1:
-                    put(v, x, y + 2, z, HAIR if y == 0 else shell_colour(x, y, z))
-    h = m.part("head", "body", (0.5, 3, 4))
-    box(h, -2, 3, 2, 5, 4, 7, HAIR)
-    put(h, -2, 4, 7, AMBER)
-    put(h, 2, 4, 7, AMBER)
-    for x, s in ((-2, -1), (2, 1)):                       # horns
-        put(h, x, 5, 6, STEEL_D)
-        put(h, x + s, 6, 7, STEEL_D)
-    for side, s, x0 in (("legL", -1, -5), ("legR", 1, 5)):
-        lv = m.part(side, "body", (x0 + 0.5, 3, 0))
-        for z in (-4, -1, 2):
-            put(lv, x0, 2, z, HAIR)
-            put(lv, x0 + s, 1, z, HAIR)
-            put(lv, x0 + s, 0, z, HAIR)
+def jungle_roller():
+    """A small acrobat in red with a round shield on his back. He has knees, so he can tuck into a ball."""
+    def head(hv, t):
+        box(hv, -2, 2, t - 1, t + 1, -2, 2, RED)                    # head wrap with a dark crest
+        box(hv, -2, 2, t - 1, t, -2, 2, RED_D)
+        box(hv, -1, 1, t + 1, t + 2, -2, 1, HAIR)
+        box(hv, -1, 1, t - 1, t + 1, -4, -2, HAIR)                  # knot at the back
+    m = humanoid("JungleRoller", 0.095, {"hips": RED_D, "chest": RED}, RED, RED_D, RED_D, head_extra=head)
+    w, lh, tt = m.meta["w"], m.meta["leg_h"], m.meta["torso_top"]
+    for side, x0 in (("L", -w), ("R", 1)):
+        thigh = m.part("leg" + side)
+        shin = m.part("shin" + side, "leg" + side, (x0 + (w - 1) / 2.0, 3, 0))
+        for k in [k for k in thigh if k[1] < 3]:
+            shin[k] = thigh.pop(k)
+        box(shin, x0, x0 + w - 1, 2, 4, 1, 2, RED)                  # knee pad
+    tv = m.part("torso")
+    for x in range(-4, 4):                                          # shield: round, red, with a dark rim
+        for y in range(-4, 4):
+            d = math.hypot(x + 0.5, y + 0.5)
+            if d < 4.3:
+                put(tv, x, lh + 4 + y, -3, HAIR if d > 3.8 else RED_D)
+            if d < 3.6:
+                put(tv, x, lh + 4 + y, -4, AMBER if d < 1 else RED)
+    for x in (-2, 0, 2):                                            # bone necklace, leaves on the belt
+        put(tv, x if x < 2 else 1, tt - 2, 2, TOOTH)
+    for x in (-3, -1, 0, 2):
+        box(tv, x, x + 1, lh - 1, lh + 2, 2, 3, LEAF_D if x % 2 else LEAF)
     return m
 
 
-def roller_ball():
-    m = Model("RollerBall", 0.1, 11)
-    v = m.part("ball", "", (0.5, 5.5, 0.5))
-    for x in range(-5, 6):
-        for y in range(-5, 6):
-            for z in range(-5, 6):
-                if x * x + y * y + z * z <= 5.4 ** 2:
-                    c = HAIR if x == 0 or (y * y + z * z < 9) else (RED if (y // 3 + z // 3) % 2 else RED_D)
-                    put(v, x, y + 5, z, c)
+def clay_bomb():
+    m = Model("ClayBomb", 0.1, 5)
+    clay_pot(m.part("bomb"), 0, 0, 0)
     return m
 
 
-def spore_bomb():
-    m = Model("SporeBomb", 0.1, 5)
-    v = m.part("bomb")
-    sphere(v, 0, 0, 0, 2.3, ORANGE)
-    for p in ((2, 0, 0), (-2, 0, 0), (0, 2, 0), (0, -2, 0), (0, 0, 2), (0, 0, -2)):
-        put(v, *p, AMBER)
-    return m
-
-
-def spore_puddle():
-    """A flat splat, 1 m radius and one voxel thick. SporePuddle scales it."""
-    m = Model("SporePuddle", 0.1, 1)
+def fire_puddle():
+    """Burning oil: a flat splat, 1 m radius and one voxel thick. FirePuddle.cs scales it."""
+    m = Model("FirePuddle", 0.1, 1)
     v = m.part("puddle")
     for x in range(-11, 12):
         for z in range(-11, 12):
@@ -329,8 +306,8 @@ def test_boss_1():
 
 
 MODELS = [ruin_wall, lambda: ruin_wall("RuinWallB", 8, 6), lambda: ruin_wall("RuinWallLow", 5, 3), ruin_tower,
-          jungle_tree, lambda: jungle_tree("JungleTreeB", 8), river_rock, lily_pads, reeds, bomber_plant, roller_beetle, roller_ball,
-          spore_bomb, spore_puddle, test_boss_1]
+          jungle_tree, lambda: jungle_tree("JungleTreeB", 8), river_rock, lily_pads, reeds, jungle_bomber, jungle_roller,
+          clay_bomb, fire_puddle, test_boss_1]
 
 
 # ---------------------------------------------------------------- textures
